@@ -12,15 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { Colors } from '../../constants/colors';
-
-WebBrowser.maybeCompleteAuthSession();
-
-const GOOGLE_WEB_CLIENT_ID = '204049527260-39sdu1g9ug0e87taoppukhlgrbite3q0.apps.googleusercontent.com';
+import { authenticateWithGoogleMobile } from '../../lib/googleAuth';
 
 export default function LoginScreen({ navigation }: any) {
   const { colors, isDark } = useTheme();
@@ -33,30 +28,14 @@ export default function LoginScreen({ navigation }: any) {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    clientId: GOOGLE_WEB_CLIENT_ID,
-    webClientId: GOOGLE_WEB_CLIENT_ID,
-    scopes: ['openid', 'profile', 'email'],
-  });
-
-  useEffect(() => {
-    if (response?.type === 'success') {
-      const { authentication, id_token, params } = response as any;
-      const token = id_token || authentication?.idToken || authentication?.accessToken || params?.id_token;
-      if (token) {
-        handleGoogleSignIn(token);
-      }
-    } else if (response?.type === 'error') {
-      setError('Google Sign-In was cancelled or failed.');
-      setGoogleLoading(false);
-    }
-  }, [response]);
-
-  const handleGoogleSignIn = async (token: string) => {
+  const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     setError('');
     try {
-      await loginWithGoogle(token);
+      const token = await authenticateWithGoogleMobile();
+      if (token) {
+        await loginWithGoogle(token);
+      }
     } catch (err: any) {
       setError(err?.response?.data?.detail || err.message || 'Google sign in failed.');
     } finally {
@@ -119,15 +98,8 @@ export default function LoginScreen({ navigation }: any) {
                 borderColor: colors.border,
               },
             ]}
-            onPress={() => {
-              setGoogleLoading(true);
-              setError('');
-              promptAsync().catch(() => {
-                setGoogleLoading(false);
-                setError('Could not open Google sign in prompt.');
-              });
-            }}
-            disabled={googleLoading || loading || !request}
+            onPress={handleGoogleSignIn}
+            disabled={googleLoading || loading}
             activeOpacity={0.8}
           >
             {googleLoading ? (
