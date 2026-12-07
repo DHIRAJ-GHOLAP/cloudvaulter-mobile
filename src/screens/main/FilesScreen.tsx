@@ -10,10 +10,10 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
-  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
@@ -21,7 +21,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Clipboard from 'expo-clipboard';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
-import { filesApi, vaultApi } from '../../lib/api';
+import { filesApi } from '../../lib/api';
 import { formatBytes, formatDate, getFileIcon, getFileColor } from '../../lib/utils';
 import { Colors } from '../../constants/colors';
 
@@ -30,23 +30,10 @@ interface PathSegment {
   name: string;
 }
 
-const LIFE_CATEGORIES = [
-  { id: 'all', label: 'All Files', icon: 'folder-outline' },
-  { id: 'emergency', label: 'Emergency Vault', icon: 'shield-checkmark-outline' },
-  { id: 'identity', label: 'Identity & KYC', icon: 'card-outline' },
-  { id: 'medical', label: 'Medical & Health', icon: 'medkit-outline' },
-  { id: 'academic', label: 'Academic & Degrees', icon: 'school-outline' },
-  { id: 'financial', label: 'Financial & Tax', icon: 'cash-outline' },
-  { id: 'property', label: 'Property & Legal', icon: 'home-outline' },
-  { id: 'vehicle', label: 'Vehicle & Auto', icon: 'car-outline' },
-  { id: 'employment', label: 'Career & Work', icon: 'briefcase-outline' },
-];
-
 export default function FilesScreen({ navigation, route }: any) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -57,22 +44,18 @@ export default function FilesScreen({ navigation, route }: any) {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [showActionMenu, setShowActionMenu] = useState(false);
 
-  // File Metadata Modal (Life Vault Tagging)
-  const [editingFile, setEditingFile] = useState<any>(null);
-  const [editCategory, setEditCategory] = useState('identity');
-  const [editIsEmergency, setEditIsEmergency] = useState(false);
-  const [editExpiryDate, setEditExpiryDate] = useState('');
-  const [savingMetadata, setSavingMetadata] = useState(false);
-
   const currentFolderId = path[path.length - 1]?.id;
 
-  const loadFiles = useCallback(async () => {
+  const loadFiles = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await filesApi.list(currentFolderId);
       setFiles(data.files || []);
       setFolders(data.folders || []);
@@ -87,6 +70,12 @@ export default function FilesScreen({ navigation, route }: any) {
     loadFiles();
   }, [loadFiles]);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadFiles(true);
+    }, [loadFiles])
+  );
+
   useEffect(() => {
     if (route.params?.openUpload) {
       handlePickDocument();
@@ -96,7 +85,7 @@ export default function FilesScreen({ navigation, route }: any) {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await loadFiles();
+    await loadFiles(true);
     setRefreshing(false);
   }, [loadFiles]);
 
@@ -106,11 +95,13 @@ export default function FilesScreen({ navigation, route }: any) {
       const result = await DocumentPicker.getDocumentAsync({
         copyToCacheDirectory: true,
         type: '*/*',
+        multiple: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        await uploadPickedFile(asset.uri, asset.name, asset.mimeType || 'application/octet-stream');
+        for (const asset of result.assets) {
+          await uploadPickedFile(asset.uri, asset.name, asset.mimeType || 'application/octet-stream');
+        }
       }
     } catch (err) {
       console.warn('Document picker error', err);
@@ -121,16 +112,17 @@ export default function FilesScreen({ navigation, route }: any) {
     setShowActionMenu(false);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
-        allowsEditing: false,
-        quality: 1,
+        mediaTypes: ['images', 'videos'],
+        allowsMultipleSelection: true,
+        quality: 0.95,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const filename = asset.fileName || `photo_${Date.now()}.${asset.type === 'video' ? 'mp4' : 'jpg'}`;
-        const mimeType = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
-        await uploadPickedFile(asset.uri, filename, mimeType);
+        for (const asset of result.assets) {
+          const filename = asset.fileName || `media_${Date.now()}.${asset.type === 'video' ? 'mp4' : 'jpg'}`;
+          const mimeType = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
+          await uploadPickedFile(asset.uri, filename, mimeType);
+        }
       }
     } catch (err) {
       console.warn('Image picker error', err);
@@ -144,14 +136,14 @@ export default function FilesScreen({ navigation, route }: any) {
       await filesApi.upload(uri, name, type, currentFolderId, (prog) => {
         setUploadProgress(prog);
       });
-      await loadFiles();
+      await loadFiles(true);
       Toast.show({
         type: 'success',
         text1: 'Upload Complete',
-        text2: `${name} safely encrypted & stored`,
+        text2: `${name} stored across dual clouds`,
       });
     } catch (error: any) {
-      Alert.alert('Upload Failed', error?.message || 'Could not upload file.');
+      Alert.alert('Upload Failed', error?.response?.data?.detail || error?.message || 'Could not upload file.');
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -164,7 +156,7 @@ export default function FilesScreen({ navigation, route }: any) {
       await filesApi.createFolder(newFolderName.trim(), currentFolderId);
       setNewFolderName('');
       setShowCreateFolder(false);
-      await loadFiles();
+      await loadFiles(true);
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Could not create folder.');
     }
@@ -186,7 +178,7 @@ export default function FilesScreen({ navigation, route }: any) {
               } else {
                 await filesApi.delete(id);
               }
-              await loadFiles();
+              await loadFiles(true);
             } catch (err: any) {
               Alert.alert('Error', err?.message || 'Delete failed.');
             }
@@ -206,61 +198,27 @@ export default function FilesScreen({ navigation, route }: any) {
           const downloadRes = await FileSystem.downloadAsync(res.url, localPath);
           await Sharing.shareAsync(downloadRes.uri);
         } else {
-          Alert.alert('Share Link', res.url);
+          await Clipboard.setStringAsync(res.url);
+          Toast.show({ type: 'success', text1: 'Signed Link Copied' });
         }
       }
     } catch (err: any) {
-      Alert.alert('Share Failed', err?.message || 'Could not generate share link.');
+      Alert.alert('Share Failed', err?.response?.data?.detail || err?.message || 'Could not generate share link.');
     }
   };
 
-  const openMetadataModal = (file: any) => {
-    setEditingFile(file);
-    setEditCategory(file.category || 'identity');
-    setEditIsEmergency(!!file.is_emergency);
-    setEditExpiryDate(file.expiry_date ? file.expiry_date.split('T')[0] : '');
-  };
-
-  const handleSaveMetadata = async () => {
-    if (!editingFile) return;
-    setSavingMetadata(true);
-    const fileId = editingFile.id || editingFile._id;
-    try {
-      await vaultApi.updateMetadata(fileId, {
-        category: editCategory,
-        is_emergency: editIsEmergency,
-        expiry_date: editExpiryDate.trim() ? editExpiryDate.trim() : null,
-      });
-      setEditingFile(null);
-      await loadFiles();
-      Toast.show({
-        type: 'success',
-        text1: 'Vault Record Updated',
-        text2: `${editingFile.filename || editingFile.name} categorized as ${editCategory}`,
-      });
-    } catch (err: any) {
-      Alert.alert('Update Error', err?.response?.data?.detail || err?.message || 'Failed to update file metadata');
-    } finally {
-      setSavingMetadata(false);
-    }
-  };
-
-  const handleQuickToggleEmergency = async (file: any) => {
+  const handleArchiveFile = async (file: any) => {
     const fileId = file.id || file._id;
-    const newStatus = !file.is_emergency;
     try {
-      await vaultApi.updateMetadata(fileId, {
-        is_emergency: newStatus,
-        category: newStatus ? 'emergency' : (file.category || 'general'),
-      });
-      await loadFiles();
+      await filesApi.archiveFile(fileId);
+      await loadFiles(true);
       Toast.show({
         type: 'success',
-        text1: newStatus ? 'Added to Emergency Vault' : 'Removed from Emergency Vault',
-        text2: file.filename || file.name,
+        text1: 'Storage Tier Updated',
+        text2: `${file.filename || file.name} moved to Archive tier`,
       });
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not update emergency status');
+      Alert.alert('Archive Failed', err?.response?.data?.detail || err?.message || 'Could not archive file.');
     }
   };
 
@@ -277,9 +235,9 @@ export default function FilesScreen({ navigation, route }: any) {
     const nextShared = !folder.is_shared;
     try {
       const res = await filesApi.toggleFolderSharing(folderId, nextShared);
-      await loadFiles();
+      await loadFiles(true);
       if (nextShared && res?.share_token) {
-        const shareUrl = `https://app.cloudvaulter.space/shared/${res.share_token}`;
+        const shareUrl = `https://app.cloudvaulter.space/share/folder/${res.share_token}`;
         await Clipboard.setStringAsync(shareUrl);
         Toast.show({
           type: 'success',
@@ -298,21 +256,44 @@ export default function FilesScreen({ navigation, route }: any) {
     }
   };
 
-  // ─── FILTERING ─────────────────────────────────────────────────────────────
+  const toggleSelectFile = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      if (next.size === 0) setSelectionMode(false);
+      return next;
+    });
+  };
+
+  const handleBatchDelete = () => {
+    const count = selectedIds.size;
+    if (count === 0) return;
+    Alert.alert('Delete Selected', `Delete ${count} selected file(s)?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await Promise.allSettled(Array.from(selectedIds).map((id) => filesApi.delete(id)));
+          setSelectionMode(false);
+          setSelectedIds(new Set());
+          await loadFiles(true);
+        },
+      },
+    ]);
+  };
+
   const filteredFolders = folders.filter((f) =>
     (f.name || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const filteredFiles = files.filter((f) => {
-    const matchesSearch = (f.filename || f.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-    if (!matchesSearch) return false;
-    if (selectedCategory === 'all') return true;
-    if (selectedCategory === 'emergency') return f.is_emergency || f.category === 'emergency';
-    return f.category === selectedCategory;
-  });
+  const filteredFiles = files.filter((f) =>
+    (f.filename || f.name || '').toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   const allItems = [
-    ...(selectedCategory === 'all' ? filteredFolders.map((f) => ({ ...f, isFolder: true })) : []),
+    ...filteredFolders.map((f) => ({ ...f, isFolder: true })),
     ...filteredFiles.map((f) => ({ ...f, isFolder: false })),
   ];
 
@@ -324,7 +305,7 @@ export default function FilesScreen({ navigation, route }: any) {
           <Ionicons name="search-outline" size={18} color={colors.mutedForeground} style={{ marginRight: 8 }} />
           <TextInput
             style={[styles.searchInput, { color: colors.foreground }]}
-            placeholder="Search documents & metadata..."
+            placeholder="Search files & folders..."
             placeholderTextColor={colors.mutedForeground}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -335,6 +316,15 @@ export default function FilesScreen({ navigation, route }: any) {
             </TouchableOpacity>
           ) : null}
         </View>
+
+        {selectionMode ? (
+          <TouchableOpacity
+            style={[styles.viewModeBtn, { backgroundColor: colors.destructive, borderColor: colors.destructive }]}
+            onPress={handleBatchDelete}
+          >
+            <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           style={[styles.viewModeBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -348,67 +338,38 @@ export default function FilesScreen({ navigation, route }: any) {
         </TouchableOpacity>
       </View>
 
-      {/* Life Vault Category Filter Pills */}
-      <View style={styles.categoryBarWrapper}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-          {LIFE_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat.id;
-            return (
-              <TouchableOpacity
-                key={cat.id}
-                style={[
-                  styles.categoryPill,
-                  {
-                    backgroundColor: active ? Colors.primary : colors.card,
-                    borderColor: active ? Colors.primary : colors.border,
-                  },
-                ]}
-                onPress={() => setSelectedCategory(cat.id)}
-              >
-                <Ionicons
-                  name={cat.icon as any}
-                  size={14}
-                  color={active ? '#FFFFFF' : colors.mutedForeground}
-                  style={{ marginRight: 5 }}
-                />
-                <Text
-                  style={[
-                    styles.categoryPillText,
-                    { color: active ? '#FFFFFF' : colors.foreground },
-                  ]}
-                >
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Breadcrumbs Navigation */}
-      {selectedCategory === 'all' && (
+      {/* Breadcrumbs */}
+      {path.length > 1 && (
         <View style={styles.breadcrumbBar}>
           <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
             data={path}
-            keyExtractor={(_, idx) => idx.toString()}
+            keyExtractor={(_, idx) => String(idx)}
             renderItem={({ item, index }) => {
               const isLast = index === path.length - 1;
               return (
                 <View style={styles.breadcrumbItem}>
-                  <TouchableOpacity onPress={() => navigateToBreadcrumb(index)} disabled={isLast}>
+                  <TouchableOpacity onPress={() => navigateToBreadcrumb(index)}>
                     <Text
                       style={[
                         styles.breadcrumbText,
-                        { color: isLast ? Colors.primary : colors.mutedForeground, fontWeight: isLast ? '700' : '500' },
+                        {
+                          color: isLast ? Colors.primary : colors.mutedForeground,
+                          fontWeight: isLast ? '700' : '500',
+                        },
                       ]}
                     >
                       {item.name}
                     </Text>
                   </TouchableOpacity>
                   {!isLast && (
-                    <Ionicons name="chevron-forward" size={14} color={colors.mutedForeground} style={{ marginHorizontal: 4 }} />
+                    <Ionicons
+                      name="chevron-forward"
+                      size={14}
+                      color={colors.mutedForeground}
+                      style={{ marginHorizontal: 4 }}
+                    />
                   )}
                 </View>
               );
@@ -417,7 +378,7 @@ export default function FilesScreen({ navigation, route }: any) {
         </View>
       )}
 
-      {/* Upload Progress Bar */}
+      {/* Upload Progress */}
       {uploading && (
         <View style={[styles.uploadBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
@@ -430,7 +391,7 @@ export default function FilesScreen({ navigation, route }: any) {
         </View>
       )}
 
-      {/* Files List / Grid */}
+      {/* Files & Folders */}
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={Colors.primary} />
@@ -438,11 +399,9 @@ export default function FilesScreen({ navigation, route }: any) {
       ) : allItems.length === 0 ? (
         <View style={styles.centerContainer}>
           <Ionicons name="folder-open-outline" size={54} color={colors.mutedForeground} style={{ marginBottom: 12 }} />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-            {selectedCategory === 'all' ? 'This folder is empty' : `No files in ${selectedCategory}`}
-          </Text>
+          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>This folder is empty</Text>
           <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
-            Upload documents or tag existing files to this Life Vault category.
+            Shape it your way — tap + below to upload files, photos, or create folders.
           </Text>
           {path.length > 1 && (
             <TouchableOpacity
@@ -534,17 +493,33 @@ export default function FilesScreen({ navigation, route }: any) {
               );
             }
 
+            const fileId = item.id || item._id;
             const iconName = getFileIcon(item.content_type || item.type || '');
             const iconColor = getFileColor(item.content_type || item.type || '');
-            const isEmg = item.is_emergency || item.category === 'emergency';
+            const isSelected = selectedIds.has(fileId);
+            const tier = (item.storage_tier || 'HOT').toUpperCase();
 
             return (
               <TouchableOpacity
                 style={[
                   viewMode === 'grid' ? styles.gridCard : styles.listCard,
-                  { backgroundColor: colors.card, borderColor: isEmg ? '#FF6B00' : colors.border },
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: isSelected ? Colors.primary : colors.border,
+                    borderWidth: isSelected ? 2 : 1,
+                  },
                 ]}
-                onPress={() => navigation.navigate('FilePreview', { file: item })}
+                onPress={() => {
+                  if (selectionMode) {
+                    toggleSelectFile(fileId);
+                  } else {
+                    navigation.navigate('FilePreview', { file: item });
+                  }
+                }}
+                onLongPress={() => {
+                  if (!selectionMode) setSelectionMode(true);
+                  toggleSelectFile(fileId);
+                }}
                 activeOpacity={0.7}
               >
                 <View style={[styles.fileIconWrapper, { backgroundColor: `${iconColor}18` }]}>
@@ -555,40 +530,35 @@ export default function FilesScreen({ navigation, route }: any) {
                     {item.filename || item.name || 'Untitled'}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                    {isEmg && (
-                      <View style={styles.emergencyPill}>
-                        <Text style={styles.emergencyPillText}>EMERGENCY</Text>
-                      </View>
-                    )}
-                    {item.category && item.category !== 'general' && (
-                      <View style={[styles.categoryBadge, { backgroundColor: colors.background }]}>
-                        <Text style={[styles.categoryBadgeText, { color: colors.mutedForeground }]}>
-                          {item.category.toUpperCase()}
-                        </Text>
-                      </View>
-                    )}
+                    <View
+                      style={[
+                        styles.tierBadge,
+                        { backgroundColor: tier === 'ARCHIVE' ? 'rgba(124,58,237,0.14)' : colors.background },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tierBadgeText,
+                          { color: tier === 'ARCHIVE' ? '#7C3AED' : colors.mutedForeground },
+                        ]}
+                      >
+                        {tier}
+                      </Text>
+                    </View>
                     <Text style={[styles.itemSub, { color: colors.mutedForeground }]}>
                       {formatBytes(item.size || 0)}
                     </Text>
                   </View>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <TouchableOpacity
-                    onPress={() => openMetadataModal(item)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Ionicons name="pricetag-outline" size={18} color={Colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => handleQuickToggleEmergency(item)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  >
-                    <Ionicons
-                      name={isEmg ? 'shield-checkmark' : 'shield-outline'}
-                      size={18}
-                      color={isEmg ? '#FF6B00' : colors.mutedForeground}
-                    />
-                  </TouchableOpacity>
+                  {tier !== 'ARCHIVE' && (
+                    <TouchableOpacity
+                      onPress={() => handleArchiveFile(item)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Ionicons name="archive-outline" size={18} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity
                     onPress={() => handleShareFile(item)}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -596,7 +566,7 @@ export default function FilesScreen({ navigation, route }: any) {
                     <Ionicons name="share-outline" size={18} color={colors.foreground} />
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => handleDeleteItem(item.id || item._id, false)}
+                    onPress={() => handleDeleteItem(fileId, false)}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   >
                     <Ionicons name="trash-outline" size={18} color="#DC2626" />
@@ -630,7 +600,7 @@ export default function FilesScreen({ navigation, route }: any) {
           onPress={() => setShowActionMenu(false)}
         >
           <View style={[styles.actionSheet, { backgroundColor: colors.card }]}>
-            <Text style={[styles.actionSheetTitle, { color: colors.foreground }]}>Add to Life Vault</Text>
+            <Text style={[styles.actionSheetTitle, { color: colors.foreground }]}>Add to CloudVaulter</Text>
 
             <TouchableOpacity style={styles.actionSheetOption} onPress={handlePickDocument}>
               <View style={[styles.actionOptionIcon, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
@@ -639,19 +609,19 @@ export default function FilesScreen({ navigation, route }: any) {
               <View>
                 <Text style={[styles.actionOptionTitle, { color: colors.foreground }]}>Upload File</Text>
                 <Text style={[styles.actionOptionSub, { color: colors.mutedForeground }]}>
-                  PDF, docs, medical reports, ID cards
+                  Documents, PDFs, backups & archives
                 </Text>
               </View>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.actionSheetOption} onPress={handlePickImage}>
-              <View style={[styles.actionOptionIcon, { backgroundColor: 'rgba(14, 165, 233, 0.12)' }]}>
-                <Ionicons name="images-outline" size={22} color="#0EA5E9" />
+              <View style={[styles.actionOptionIcon, { backgroundColor: 'rgba(229, 9, 20, 0.12)' }]}>
+                <Ionicons name="images-outline" size={22} color="#E50914" />
               </View>
               <View>
-                <Text style={[styles.actionOptionTitle, { color: colors.foreground }]}>Photos & Scan</Text>
+                <Text style={[styles.actionOptionTitle, { color: colors.foreground }]}>Photos & Videos</Text>
                 <Text style={[styles.actionOptionSub, { color: colors.mutedForeground }]}>
-                  Upload photos from camera or gallery
+                  Upload media straight to your cloud
                 </Text>
               </View>
             </TouchableOpacity>
@@ -669,104 +639,12 @@ export default function FilesScreen({ navigation, route }: any) {
               <View>
                 <Text style={[styles.actionOptionTitle, { color: colors.foreground }]}>New Folder</Text>
                 <Text style={[styles.actionOptionSub, { color: colors.mutedForeground }]}>
-                  Create an organized folder
+                  Organize your files cleanly
                 </Text>
               </View>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
-
-      {/* ─── MODAL: EDIT LIFE VAULT METADATA & CATEGORY ───────────────────────── */}
-      <Modal visible={!!editingFile} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.modalHeading, { color: colors.foreground }]}>Organize in Life Vault</Text>
-            <Text style={[styles.modalFileTitle, { color: colors.mutedForeground }]} numberOfLines={1}>
-              {editingFile?.filename || editingFile?.name}
-            </Text>
-
-            <Text style={[styles.inputLabel, { color: colors.foreground, marginTop: 10 }]}>Category</Text>
-            <View style={styles.categoryWrap}>
-              {[
-                { id: 'identity', label: 'Identity' },
-                { id: 'medical', label: 'Medical' },
-                { id: 'academic', label: 'Academic' },
-                { id: 'financial', label: 'Financial' },
-                { id: 'property', label: 'Property' },
-                { id: 'vehicle', label: 'Vehicle' },
-                { id: 'employment', label: 'Career' },
-                { id: 'general', label: 'General' },
-              ].map((c) => (
-                <TouchableOpacity
-                  key={c.id}
-                  style={[
-                    styles.catSelectBtn,
-                    {
-                      backgroundColor: editCategory === c.id ? Colors.primary : colors.background,
-                      borderColor: editCategory === c.id ? Colors.primary : colors.border,
-                    },
-                  ]}
-                  onPress={() => setEditCategory(c.id)}
-                >
-                  <Text
-                    style={[
-                      styles.catSelectBtnText,
-                      { color: editCategory === c.id ? '#FFF' : colors.foreground },
-                    ]}
-                  >
-                    {c.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.emergencyToggleRow, { borderColor: editIsEmergency ? '#FF6B00' : colors.border }]}
-              onPress={() => setEditIsEmergency(!editIsEmergency)}
-            >
-              <Ionicons
-                name={editIsEmergency ? 'shield-checkmark' : 'shield-outline'}
-                size={22}
-                color={editIsEmergency ? '#FF6B00' : colors.mutedForeground}
-              />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={[styles.emergencyToggleTitle, { color: colors.foreground }]}>
-                  Emergency Quick-Access Record
-                </Text>
-                <Text style={[styles.emergencyToggleSub, { color: colors.mutedForeground }]}>
-                  Unlocked when first responders scan your emergency QR card
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <Text style={[styles.inputLabel, { color: colors.foreground, marginTop: 12 }]}>
-              Document Expiry Date (YYYY-MM-DD)
-            </Text>
-            <TextInput
-              placeholder="e.g. 2028-12-31"
-              placeholderTextColor={colors.mutedForeground}
-              value={editExpiryDate}
-              onChangeText={setEditExpiryDate}
-              style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
-            />
-
-            <View style={styles.modalButtonsRow}>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditingFile(null)}>
-                <Text style={{ color: colors.mutedForeground, fontWeight: '600' }}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.confirmBtn, { backgroundColor: Colors.primary }]}
-                onPress={handleSaveMetadata}
-                disabled={savingMetadata}
-              >
-                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
-                  {savingMetadata ? 'Saving...' : 'Save Tags'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
       </Modal>
 
       {/* Create Folder Modal */}
@@ -803,10 +681,6 @@ const styles = StyleSheet.create({
   searchWrapper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 44 },
   searchInput: { flex: 1, fontSize: 14 },
   viewModeBtn: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  categoryBarWrapper: { paddingVertical: 4 },
-  categoryScroll: { paddingHorizontal: 16, gap: 8 },
-  categoryPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1 },
-  categoryPillText: { fontSize: 12, fontWeight: '700' },
   breadcrumbBar: { paddingHorizontal: 16, paddingVertical: 6 },
   breadcrumbItem: { flexDirection: 'row', alignItems: 'center' },
   breadcrumbText: { fontSize: 13 },
@@ -827,23 +701,13 @@ const styles = StyleSheet.create({
   fileIconWrapper: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   itemTitle: { fontSize: 14, fontWeight: '600' },
   itemSub: { fontSize: 11 },
-  emergencyPill: { backgroundColor: 'rgba(255, 107, 0, 0.18)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  emergencyPillText: { color: '#FF6B00', fontSize: 9, fontWeight: '800' },
-  categoryBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  categoryBadgeText: { fontSize: 9, fontWeight: '700' },
+  tierBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  tierBadgeText: { fontSize: 9, fontWeight: '700' },
   fab: { position: 'absolute', right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: '#FF6B00', alignItems: 'center', justifyContent: 'center', shadowColor: '#FF6B00', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 },
   modalBox: { borderRadius: 16, padding: 20, borderWidth: 1 },
-  modalHeading: { fontSize: 18, fontWeight: '800', marginBottom: 4 },
-  modalFileTitle: { fontSize: 12, marginBottom: 12 },
-  inputLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+  modalHeading: { fontSize: 18, fontWeight: '800', marginBottom: 12 },
   textInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 10 },
-  categoryWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  catSelectBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
-  catSelectBtnText: { fontSize: 11, fontWeight: '700' },
-  emergencyToggleRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, borderWidth: 1, marginVertical: 8 },
-  emergencyToggleTitle: { fontSize: 13, fontWeight: '700' },
-  emergencyToggleSub: { fontSize: 10, marginTop: 1 },
   modalButtonsRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 12 },
   cancelBtn: { paddingVertical: 10, paddingHorizontal: 14 },
   confirmBtn: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 10 },

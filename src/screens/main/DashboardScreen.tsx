@@ -13,7 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { dashboardApi, walletApi, filesApi } from '../../lib/api';
+import { dashboardApi, walletApi, filesApi, authApi } from '../../lib/api';
+import Toast from 'react-native-toast-message';
 import { formatBytes, formatCurrency, formatDate, getFileIcon, getFileColor } from '../../lib/utils';
 import { Colors } from '../../constants/colors';
 
@@ -122,13 +123,23 @@ export default function DashboardScreen({ navigation }: any) {
 
         {/* Email Verification Warning Banner */}
         {user && user.email_verified === false ? (
-          <View style={styles.warningBanner}>
+          <TouchableOpacity
+            style={styles.warningBanner}
+            onPress={async () => {
+              try {
+                if (user?.email) {
+                  await authApi.resendVerification(user.email);
+                  Toast.show({ type: 'success', text1: 'Verification Email Sent', text2: user.email });
+                }
+              } catch {}
+            }}
+          >
             <Ionicons name="warning-outline" size={20} color="#D97706" style={{ marginRight: 10 }} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.warningTitle}>Email Unverified</Text>
-              <Text style={styles.warningBody}>Please verify your email address to enable all features.</Text>
+              <Text style={styles.warningTitle}>Email Unverified · Tap to Resend</Text>
+              <Text style={styles.warningBody}>Verify your email to unlock uploads and billing.</Text>
             </View>
-          </View>
+          </TouchableOpacity>
         ) : null}
 
         {/* Wallet Balance Hero Card */}
@@ -189,32 +200,32 @@ export default function DashboardScreen({ navigation }: any) {
             <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>API Requests</Text>
           </View>
 
-          {/* Active Vault */}
+          {/* Dual-Cloud Sync */}
           <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
               <Ionicons name="shield-checkmark-outline" size={22} color="#16A34A" />
             </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>Active</Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Vault Status</Text>
+            <Text style={[styles.statValue, { color: colors.foreground }]}>R2 + B2</Text>
+            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Dual-Cloud Sync</Text>
           </View>
         </View>
 
-        {/* Emergency Vault Card Banner */}
+        {/* CloudVault Gallery Cinema Banner */}
         <TouchableOpacity
-          style={[styles.emergencyBanner, { borderColor: '#FF6B00' }]}
-          onPress={() => navigation.navigate('EmergencyVault')}
+          style={[styles.galleryBanner, { borderColor: '#E50914' }]}
+          onPress={() => navigation.navigate('Photos')}
           activeOpacity={0.88}
         >
-          <View style={styles.emergencyIconWrap}>
-            <Ionicons name="shield-checkmark" size={26} color="#FF6B00" />
+          <View style={styles.galleryIconWrap}>
+            <Ionicons name="film" size={24} color="#E50914" />
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={[styles.emergencyTitle, { color: colors.foreground }]}>Emergency Life Vault</Text>
-            <Text style={[styles.emergencySub, { color: colors.mutedForeground }]}>
-              QR card, 4-digit PIN & first responder recovery
+            <Text style={[styles.galleryTitle, { color: colors.foreground }]}>CloudVault Gallery</Text>
+            <Text style={[styles.gallerySub, { color: colors.mutedForeground }]}>
+              Photos, videos, albums & instant previews
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#FF6B00" />
+          <Ionicons name="chevron-forward" size={20} color="#E50914" />
         </TouchableOpacity>
 
         {/* Quick Actions Row */}
@@ -226,16 +237,16 @@ export default function DashboardScreen({ navigation }: any) {
             style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => navigation.navigate('Photos')}
           >
-            <Ionicons name="images" size={24} color="#0EA5E9" />
+            <Ionicons name="images" size={24} color="#E50914" />
             <Text style={[styles.quickActionText, { color: colors.foreground }]}>Photos</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('EmergencyVault')}
+            onPress={() => navigation.navigate('Billing')}
           >
-            <Ionicons name="shield-checkmark" size={24} color="#FF6B00" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Emergency</Text>
+            <Ionicons name="wallet" size={24} color="#16A34A" />
+            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Billing</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -522,28 +533,28 @@ const styles = StyleSheet.create({
   fileMeta: {
     fontSize: 12,
   },
-  emergencyBanner: {
+  galleryBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 14,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    backgroundColor: 'rgba(255,107,0,0.08)',
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: 'rgba(229, 9, 20, 0.08)',
     marginBottom: 20,
   },
-  emergencyIconWrap: {
+  galleryIconWrap: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,107,0,0.15)',
+    backgroundColor: 'rgba(229, 9, 20, 0.14)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emergencyTitle: {
+  galleryTitle: {
     fontSize: 15,
     fontWeight: '800',
   },
-  emergencySub: {
+  gallerySub: {
     fontSize: 12,
     marginTop: 2,
   },

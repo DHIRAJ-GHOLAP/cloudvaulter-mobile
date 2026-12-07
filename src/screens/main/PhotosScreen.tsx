@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,12 +11,15 @@ import {
   Alert,
   ActivityIndicator,
   Dimensions,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as ImagePicker from 'expo-image-picker';
+import * as Clipboard from 'expo-clipboard';
+import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { filesApi } from '../../lib/api';
 import { Colors } from '../../constants/colors';
@@ -25,13 +28,14 @@ import { RootStackParamList } from '../../../App';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
 
-type FilterType = 'all' | 'photo' | 'video';
+type FilterType = 'all' | 'photo' | 'video' | 'albums';
 
 const GRID_GAP = 4;
 const GRID_PADDING = 16;
 const NUM_COLUMNS = 3;
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const TILE_SIZE = Math.floor((SCREEN_WIDTH - GRID_PADDING * 2 - GRID_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS);
+const NETFLIX_RED = '#E50914';
 
 function isVideoItem(item: any): boolean {
   const ctype = (item?.content_type || '').toLowerCase();
@@ -45,10 +49,13 @@ function getFileExtension(item: any): string {
 }
 
 export default function PhotosScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const navigation = useNavigation<NavProp>();
 
   const [media, setMedia] = useState<any[]>([]);
+  const [albums, setAlbums] = useState<any[]>([]);
+  const [albumPath, setAlbumPath] = useState<{ id?: string; name: string }[]>([{ name: 'Albums' }]);
+  const [albumFiles, setAlbumFiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -57,18 +64,53 @@ export default function PhotosScreen() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  const [newAlbumModal, setNewAlbumModal] = useState(false);
+  const [newAlbumName, setNewAlbumName] = useState('');
+  const requestedThumbsRef = useRef<Set<string>>(new Set());
+
+  const currentAlbumId = albumPath[albumPath.length - 1]?.id;
+
   const fetchMedia = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const data = await filesApi.getMedia(200);
-      setMedia(Array.isArray(data) ? data : []);
+      const [mediaData, folderData] = await Promise.allSettled([
+        filesApi.getMedia(200),
+        filesApi.list(filter === 'albums' ? currentAlbumId : undefined),
+      ]);
+
+      if (mediaData.status === 'fulfilled' && Array.isArray(mediaData.value)) {
+        setMedia(mediaData.value);
+
+        // Request server thumbnail backfill once per missing item
+        const missing = mediaData.value.filter(
+          (m) => !m.thumbnail_url && !requestedThumbsRef.current.has(m.id || m.key)
+        );
+        if (missing.length > 0) {
+          missing.slice(0, 10).forEach((m) => requestedThumbsRef.current.add(m.id || m.key));
+          Promise.allSettled(
+            missing.slice(0, 10).map((m) => filesApi.requestThumbnail(m.id))
+          ).catch(() => {});
+        }
+      }
+
+      if (folderData.status === 'fulfilled' && folderData.value) {
+        setAlbums(folderData.value.folders || []);
+        setAlbumFiles(
+          (folderData.value.files || []).filter(
+            (f: any) =>
+              (f.content_type || '').startsWith('image/') ||
+              (f.content_type || '').startsWith('video/') ||
+              /\.(jpg|jpeg|png|webp|gif|mp4|mov|webm)$/i.test(f.name || f.filename || '')
+          )
+        );
+      }
     } catch (error) {
       console.warn('Error fetching gallery media:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [filter, currentAlbumId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -81,18 +123,20 @@ export default function PhotosScreen() {
     fetchMedia(true);
   };
 
+  const activeMediaSource = filter === 'albums' ? albumFiles : media;
+
   const filteredMedia = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return media.filter((item) => {
+    return activeMediaSource.filter((item) => {
       const video = isVideoItem(item);
       if (filter === 'photo' && video) return false;
       if (filter === 'video' && !video) return false;
       if (!q) return true;
-      const name = (item?.name || item?.key || '').toLowerCase();
+      const name = (item?.name || item?.filename || item?.key || '').toLowerCase();
       const tags = Array.isArray(item?.ai_tags) ? item.ai_tags.join(' ').toLowerCase() : '';
       return name.includes(q) || tags.includes(q);
     });
-  }, [media, filter, search]);
+  }, [activeMediaSource, filter, search]);
 
   const counts = useMemo(() => {
     let photos = 0;
@@ -101,8 +145,13 @@ export default function PhotosScreen() {
       if (isVideoItem(item)) videos++;
       else photos++;
     }
-    return { all: media.length, photo: photos, video: videos };
-  }, [media]);
+    return { all: media.length, photo: photos, video: videos, albums: albums.length };
+  }, [media, albums.length]);
+
+  const featuredItem = useMemo(
+    () => media.find((m) => !!m.thumbnail_url) || media[0] || null,
+    [media]
+  );
 
   const handleUploadMedia = async () => {
     try {
@@ -128,7 +177,12 @@ export default function PhotosScreen() {
         try {
           const filename = asset.fileName || `media_${Date.now()}.${asset.type === 'video' ? 'mp4' : 'jpg'}`;
           const mimeType = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
-          await filesApi.upload(asset.uri, filename, mimeType);
+          await filesApi.upload(
+            asset.uri,
+            filename,
+            mimeType,
+            filter === 'albums' ? currentAlbumId : undefined
+          );
           uploadedCount++;
         } catch (err: any) {
           lastError = err?.response?.data?.detail || err?.message || 'Upload failed';
@@ -137,7 +191,11 @@ export default function PhotosScreen() {
 
       await fetchMedia(true);
       if (uploadedCount === result.assets.length) {
-        Alert.alert('Uploaded', `${uploadedCount} ${uploadedCount === 1 ? 'item' : 'items'} added to CloudGallery.`);
+        Toast.show({
+          type: 'success',
+          text1: 'Uploaded',
+          text2: `${uploadedCount} ${uploadedCount === 1 ? 'item' : 'items'} added to Gallery`,
+        });
       } else if (uploadedCount > 0) {
         Alert.alert('Partial Upload', `${uploadedCount} of ${result.assets.length} uploaded. ${lastError}`);
       } else {
@@ -148,6 +206,50 @@ export default function PhotosScreen() {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleCreateAlbum = async () => {
+    if (!newAlbumName.trim()) return;
+    try {
+      await filesApi.createFolder(newAlbumName.trim(), currentAlbumId);
+      setNewAlbumName('');
+      setNewAlbumModal(false);
+      await fetchMedia(true);
+      Toast.show({ type: 'success', text1: 'Album Created' });
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not create album.');
+    }
+  };
+
+  const handleShareAlbum = async (album: any) => {
+    try {
+      const nextShared = !album.is_shared;
+      const res = await filesApi.toggleFolderSharing(album.id || album._id, nextShared);
+      await fetchMedia(true);
+      if (nextShared && res?.share_token) {
+        const shareUrl = `https://gallery.cloudvaulter.space/album/${res.share_token}`;
+        await Clipboard.setStringAsync(shareUrl);
+        Toast.show({ type: 'success', text1: 'Album Link Copied', text2: shareUrl });
+      } else {
+        Toast.show({ type: 'info', text1: 'Album Sharing Stopped' });
+      }
+    } catch (err: any) {
+      Alert.alert('Share Failed', err?.message || 'Could not update album sharing.');
+    }
+  };
+
+  const handleDeleteAlbum = (album: any) => {
+    Alert.alert('Delete Album', `Delete "${album.name}" and its contents?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await filesApi.deleteFolder(album.id || album._id);
+          await fetchMedia(true);
+        },
+      },
+    ]);
   };
 
   const toggleSelect = (id: string) => {
@@ -169,23 +271,19 @@ export default function PhotosScreen() {
     const count = selectedIds.size;
     if (count === 0) return;
 
-    Alert.alert(
-      'Delete Media',
-      `Permanently remove ${count} selected ${count === 1 ? 'item' : 'items'}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const ids = Array.from(selectedIds);
-            await Promise.allSettled(ids.map((id) => filesApi.delete(id)));
-            exitSelection();
-            fetchMedia(true);
-          },
+    Alert.alert('Delete Media', `Permanently remove ${count} selected ${count === 1 ? 'item' : 'items'}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          const ids = Array.from(selectedIds);
+          await Promise.allSettled(ids.map((id) => filesApi.delete(id)));
+          exitSelection();
+          fetchMedia(true);
         },
-      ]
-    );
+      },
+    ]);
   };
 
   const renderTile = ({ item }: { item: any }) => {
@@ -198,8 +296,8 @@ export default function PhotosScreen() {
         style={[
           styles.tile,
           {
-            backgroundColor: colors.card,
-            borderColor: isSelected ? Colors.primary : colors.border,
+            backgroundColor: '#181818',
+            borderColor: isSelected ? NETFLIX_RED : colors.border,
             borderWidth: isSelected ? 2 : 1,
           },
         ]}
@@ -219,17 +317,18 @@ export default function PhotosScreen() {
         {item.thumbnail_url ? (
           <Image source={{ uri: item.thumbnail_url }} style={styles.tileImage} resizeMode="cover" />
         ) : (
-          <View style={[styles.placeholderTile, { backgroundColor: colors.surfaceVariant }]}>
-            <Ionicons
-              name={video ? 'videocam-outline' : 'image-outline'}
-              size={24}
-              color={colors.mutedForeground}
-            />
-            <Text style={[styles.extText, { color: colors.mutedForeground }]}>
-              {getFileExtension(item)}
+          <View style={styles.posterFallback}>
+            <Ionicons name={video ? 'play-circle' : 'image'} size={24} color={NETFLIX_RED} />
+            <Text style={styles.posterExt}>{getFileExtension(item)}</Text>
+            <Text style={styles.posterName} numberOfLines={1}>
+              {item.name || item.filename || 'Media'}
             </Text>
           </View>
         )}
+
+        <View style={styles.netflixRibbon}>
+          <Text style={styles.netflixRibbonText}>C</Text>
+        </View>
 
         {video && (
           <View style={styles.videoBadge}>
@@ -242,8 +341,8 @@ export default function PhotosScreen() {
             style={[
               styles.checkCircle,
               {
-                backgroundColor: isSelected ? Colors.primary : 'rgba(17,15,13,0.55)',
-                borderColor: isSelected ? Colors.primary : '#FFFFFF',
+                backgroundColor: isSelected ? NETFLIX_RED : 'rgba(17,15,13,0.65)',
+                borderColor: isSelected ? NETFLIX_RED : '#FFFFFF',
               },
             ]}
           >
@@ -255,20 +354,24 @@ export default function PhotosScreen() {
   };
 
   const filterTabs: { key: FilterType; label: string; count: number }[] = [
-    { key: 'all', label: 'All', count: counts.all },
+    { key: 'all', label: 'Home', count: counts.all },
     { key: 'photo', label: 'Photos', count: counts.photo },
     { key: 'video', label: 'Videos', count: counts.video },
+    { key: 'albums', label: 'Albums', count: counts.albums },
   ];
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
-      {/* Header */}
+      {/* Netflix-Inspired Header */}
       <View style={styles.header}>
         <View>
-          <Text style={[styles.title, { color: colors.foreground }]}>Photos</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={[styles.brandWord, { color: NETFLIX_RED }]}>CLOUDVAULT</Text>
+            <Text style={[styles.brandSub, { color: colors.foreground }]}>GALLERY</Text>
+          </View>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
             {media.length === 0
-              ? 'Your private encrypted gallery'
+              ? 'Netflix-style encrypted photos & video vault'
               : `${counts.photo} photos · ${counts.video} videos · ${formatBytes(
                   media.reduce((acc, m) => acc + (Number(m.size) || 0), 0)
                 )}`}
@@ -285,7 +388,7 @@ export default function PhotosScreen() {
                 <Ionicons name="close" size={18} color={colors.foreground} />
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.uploadButton, { backgroundColor: colors.destructive }]}
+                style={[styles.uploadButton, { backgroundColor: NETFLIX_RED }]}
                 onPress={handleBatchDelete}
               >
                 <Ionicons name="trash-outline" size={16} color="#FFFFFF" />
@@ -293,37 +396,42 @@ export default function PhotosScreen() {
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity
-              style={[styles.uploadButton, { backgroundColor: Colors.primary }]}
-              onPress={handleUploadMedia}
-              disabled={uploading}
-              activeOpacity={0.85}
-            >
-              {uploading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Ionicons name="add" size={18} color="#FFFFFF" />
-                  <Text style={styles.uploadButtonText}>Upload</Text>
-                </>
+            <>
+              {filter === 'albums' && (
+                <TouchableOpacity
+                  style={[styles.iconButton, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={() => setNewAlbumModal(true)}
+                >
+                  <Ionicons name="folder-open-outline" size={18} color={NETFLIX_RED} />
+                </TouchableOpacity>
               )}
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.uploadButton, { backgroundColor: NETFLIX_RED }]}
+                onPress={handleUploadMedia}
+                disabled={uploading}
+                activeOpacity={0.85}
+              >
+                {uploading ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="add" size={18} color="#FFFFFF" />
+                    <Text style={styles.uploadButtonText}>Upload</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </>
           )}
         </View>
       </View>
 
-      {/* Search & Filter Row */}
+      {/* Search & Category Pills */}
       <View style={styles.controls}>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
+        <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Ionicons name="search-outline" size={16} color={colors.mutedForeground} />
           <TextInput
             style={[styles.searchInput, { color: colors.foreground }]}
-            placeholder="Search photos, tags, or names..."
+            placeholder="Search photos, videos, albums, tags..."
             placeholderTextColor={colors.mutedForeground}
             value={search}
             onChangeText={setSearch}
@@ -344,18 +452,13 @@ export default function PhotosScreen() {
                 style={[
                   styles.pill,
                   active
-                    ? { backgroundColor: Colors.primary, borderColor: Colors.primary }
+                    ? { backgroundColor: NETFLIX_RED, borderColor: NETFLIX_RED }
                     : { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
                 onPress={() => setFilter(tab.key)}
                 activeOpacity={0.8}
               >
-                <Text
-                  style={[
-                    styles.pillText,
-                    { color: active ? '#FFFFFF' : colors.foreground },
-                  ]}
-                >
+                <Text style={[styles.pillText, { color: active ? '#FFFFFF' : colors.foreground }]}>
                   {tab.label}
                 </Text>
                 <Text
@@ -372,37 +475,49 @@ export default function PhotosScreen() {
         </View>
       </View>
 
-      {/* Gallery Grid */}
+      {/* Content */}
       {loading && media.length === 0 ? (
         <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={Colors.primary} />
+          <ActivityIndicator size="large" color={NETFLIX_RED} />
         </View>
-      ) : filteredMedia.length === 0 ? (
+      ) : filter === 'albums' && albums.length === 0 && filteredMedia.length === 0 && albumPath.length === 1 ? (
         <View style={styles.emptyBox}>
-          <View
-            style={[
-              styles.emptyIconWrap,
-              { backgroundColor: isDark ? 'rgba(255,107,0,0.12)' : 'rgba(255,107,0,0.08)' },
-            ]}
+          <View style={[styles.emptyIconWrap, { backgroundColor: 'rgba(229,9,20,0.12)' }]}>
+            <Ionicons name="albums-outline" size={34} color={NETFLIX_RED} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No albums yet</Text>
+          <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
+            Create an album to organize and share media collections via gallery.cloudvaulter.space.
+          </Text>
+          <TouchableOpacity
+            style={[styles.emptyAction, { backgroundColor: NETFLIX_RED }]}
+            onPress={() => setNewAlbumModal(true)}
           >
-            <Ionicons name="images-outline" size={34} color={Colors.primary} />
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={styles.emptyActionText}>New Album</Text>
+          </TouchableOpacity>
+        </View>
+      ) : filter !== 'albums' && filteredMedia.length === 0 ? (
+        <View style={styles.emptyBox}>
+          <View style={[styles.emptyIconWrap, { backgroundColor: 'rgba(229,9,20,0.12)' }]}>
+            <Ionicons name="film-outline" size={34} color={NETFLIX_RED} />
           </View>
           <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
             {search ? 'No matching media' : 'No photos or videos yet'}
           </Text>
           <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
             {search
-              ? 'Try another filename or filter.'
-              : 'Shape it your way — feels like yours, no burden, no stress. Tap Upload to back up memories securely.'}
+              ? 'Try another filename, tag, or filter.'
+              : 'Shape it your way — feels like yours, no burden, no stress. Tap Upload to add media.'}
           </Text>
           {!search && (
             <TouchableOpacity
-              style={[styles.emptyAction, { backgroundColor: Colors.primary }]}
+              style={[styles.emptyAction, { backgroundColor: NETFLIX_RED }]}
               onPress={handleUploadMedia}
               disabled={uploading}
             >
               <Ionicons name="cloud-upload-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.emptyActionText}>Add Photos</Text>
+              <Text style={styles.emptyActionText}>Add Media</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -415,15 +530,134 @@ export default function PhotosScreen() {
           contentContainerStyle={styles.gridContent}
           columnWrapperStyle={styles.gridRow}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            filter === 'albums' ? (
+              <View style={{ marginBottom: 12, gap: 8 }}>
+                {albumPath.length > 1 && (
+                  <TouchableOpacity
+                    style={[styles.albumRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    onPress={() => setAlbumPath((prev) => prev.slice(0, prev.length - 1))}
+                  >
+                    <Ionicons name="return-up-back" size={18} color={NETFLIX_RED} />
+                    <Text style={[styles.albumTitle, { color: colors.foreground, marginLeft: 10 }]}>
+                      Back to {albumPath[albumPath.length - 2]?.name || 'Albums'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {albums
+                  .filter((a) => !search || a.name.toLowerCase().includes(search.toLowerCase()))
+                  .map((album) => (
+                    <TouchableOpacity
+                      key={album.id}
+                      style={[
+                        styles.albumRow,
+                        { backgroundColor: colors.card, borderColor: album.is_shared ? NETFLIX_RED : colors.border },
+                      ]}
+                      onPress={() => setAlbumPath((prev) => [...prev, { id: album.id, name: album.name }])}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                        <View style={[styles.albumIcon, { backgroundColor: 'rgba(229,9,20,0.14)' }]}>
+                          <Ionicons name="folder" size={18} color={NETFLIX_RED} />
+                        </View>
+                        <View style={{ marginLeft: 10, flex: 1 }}>
+                          <Text style={[styles.albumTitle, { color: colors.foreground }]} numberOfLines={1}>
+                            {album.name}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: colors.mutedForeground }}>
+                            {album.is_shared ? 'Shared Album' : 'Private Album'}
+                          </Text>
+                        </View>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => handleShareAlbum(album)}
+                        style={{ padding: 6 }}
+                      >
+                        <Ionicons
+                          name={album.is_shared ? 'link' : 'share-social-outline'}
+                          size={18}
+                          color={album.is_shared ? NETFLIX_RED : colors.mutedForeground}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteAlbum(album)}
+                        style={{ padding: 6 }}
+                      >
+                        <Ionicons name="trash-outline" size={18} color="#DC2626" />
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  ))}
+              </View>
+            ) : filter === 'all' && !search && featuredItem ? (
+              <TouchableOpacity
+                style={styles.heroCard}
+                activeOpacity={0.9}
+                onPress={() => navigation.navigate('FilePreview', { file: featuredItem })}
+              >
+                {featuredItem.thumbnail_url ? (
+                  <Image
+                    source={{ uri: featuredItem.thumbnail_url }}
+                    style={styles.heroBg}
+                    resizeMode="cover"
+                  />
+                ) : null}
+                <View style={styles.heroOverlay}>
+                  <View style={styles.heroTagRow}>
+                    <Text style={styles.heroBadgeC}>C</Text>
+                    <Text style={styles.heroTagText}>FEATURED VAULT ORIGINAL</Text>
+                  </View>
+                  <Text style={styles.heroTitle} numberOfLines={1}>
+                    {featuredItem.name || featuredItem.filename}
+                  </Text>
+                  <View style={styles.heroCta}>
+                    <Ionicons name="play" size={14} color="#000000" />
+                    <Text style={styles.heroCtaText}>
+                      {isVideoItem(featuredItem) ? 'Play Video' : 'View Original'}
+                    </Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ) : null
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor={Colors.primary}
+              tintColor={NETFLIX_RED}
             />
           }
         />
       )}
+
+      {/* New Album Modal */}
+      <Modal visible={newAlbumModal} transparent animationType="fade" onRequestClose={() => setNewAlbumModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Create New Album</Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
+              placeholder="Album title..."
+              placeholderTextColor={colors.mutedForeground}
+              value={newAlbumName}
+              onChangeText={setNewAlbumName}
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { borderColor: colors.border, borderWidth: 1 }]}
+                onPress={() => setNewAlbumModal(false)}
+              >
+                <Text style={{ color: colors.foreground, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: NETFLIX_RED }]}
+                onPress={handleCreateAlbum}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Create</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -438,13 +672,14 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 10,
   },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
+  brandWord: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
+  brandSub: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
   subtitle: { fontSize: 12, fontWeight: '500', marginTop: 2 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -455,7 +690,7 @@ const styles = StyleSheet.create({
     gap: 5,
     height: 36,
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: 8,
   },
   uploadButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   controls: {
@@ -467,7 +702,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 40,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 12,
     gap: 8,
@@ -477,10 +712,10 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
+    gap: 5,
+    paddingHorizontal: 11,
     height: 32,
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
   },
   pillText: { fontSize: 12, fontWeight: '700' },
@@ -493,24 +728,80 @@ const styles = StyleSheet.create({
     gap: GRID_GAP,
     marginBottom: GRID_GAP,
   },
+  heroCard: {
+    height: 170,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#141414',
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#2B2B2B',
+  },
+  heroBg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0.72,
+  },
+  heroOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 14,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  heroTagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  heroBadgeC: {
+    backgroundColor: NETFLIX_RED,
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 2,
+  },
+  heroTagText: { color: '#E5E5E5', fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
+  heroTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  heroCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  heroCtaText: { color: '#000000', fontSize: 12, fontWeight: '800' },
   tile: {
     width: TILE_SIZE,
     height: TILE_SIZE,
-    borderRadius: 10,
+    borderRadius: 6,
     overflow: 'hidden',
     position: 'relative',
   },
-  tileImage: {
-    width: '100%',
-    height: '100%',
-  },
-  placeholderTile: {
+  tileImage: { width: '100%', height: '100%' },
+  posterFallback: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    padding: 6,
+    gap: 3,
+    backgroundColor: '#1B1B1B',
   },
-  extText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
+  posterExt: { color: '#B3B3B3', fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
+  posterName: { color: '#F5F5F5', fontSize: 10, fontWeight: '600', textAlign: 'center' },
+  netflixRibbon: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    backgroundColor: NETFLIX_RED,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 2,
+  },
+  netflixRibbonText: { color: '#FFFFFF', fontSize: 8, fontWeight: '900' },
   videoBadge: {
     position: 'absolute',
     right: 6,
@@ -518,7 +809,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(17,15,13,0.75)',
+    backgroundColor: 'rgba(17,15,13,0.8)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -533,6 +824,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  albumRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  albumIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  albumTitle: { fontSize: 14, fontWeight: '700' },
   centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyBox: {
     flex: 1,
@@ -556,7 +862,13 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 18,
     height: 40,
-    borderRadius: 10,
+    borderRadius: 8,
   },
   emptyActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 24 },
+  modalCard: { borderRadius: 12, borderWidth: 1, padding: 20 },
+  modalTitle: { fontSize: 17, fontWeight: '700', marginBottom: 12 },
+  modalInput: { height: 44, borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, fontSize: 14, marginBottom: 16 },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  modalBtn: { paddingHorizontal: 16, height: 38, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
 });

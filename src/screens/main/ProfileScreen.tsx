@@ -18,7 +18,7 @@ import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
-import { userApi } from '../../lib/api';
+import { userApi, authApi } from '../../lib/api';
 import { Colors } from '../../constants/colors';
 
 export default function ProfileScreen() {
@@ -111,17 +111,41 @@ export default function ProfileScreen() {
               <Text style={[styles.badgeText, { color: colors.foreground }]}>{user?.role?.toUpperCase() || 'USER'}</Text>
             </View>
             <View style={[styles.badge, { backgroundColor: 'rgba(22, 163, 74, 0.12)', borderColor: 'rgba(22, 163, 74, 0.3)' }]}>
-              <Text style={[styles.badgeText, { color: '#16A34A' }]}>Active Vault</Text>
+              <Text style={[styles.badgeText, { color: '#16A34A' }]}>Pay-As-You-Go</Text>
             </View>
           </View>
         </View>
 
         <View style={styles.section}>
           {renderSectionHeader('ACCOUNT')}
-          {renderRow('shield-checkmark-outline', 'Emergency Life Vault & QR Card', () => navigation.navigate('EmergencyVault'))}
           {renderRow('person-outline', 'Edit Profile', openEditProfile)}
-          {renderRow('lock-closed-outline', 'Change Password', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/forgot-password'))}
+          {renderRow('lock-closed-outline', 'Change Password', () => {
+            Alert.alert('Reset Password', `Send a password reset link & token to ${user?.email}?`, [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Send Link',
+                onPress: async () => {
+                  try {
+                    if (user?.email) {
+                      await authApi.forgotPassword(user.email);
+                      Toast.show({ type: 'success', text1: 'Reset Email Sent', text2: 'Check your inbox for the reset link & token.' });
+                    }
+                  } catch {
+                    Alert.alert('Error', 'Could not send reset email right now.');
+                  }
+                },
+              },
+            ]);
+          })}
           {renderRow('mail-outline', 'Email Preferences', () => Alert.alert('Email Preferences', 'Security and billing email alerts are active for your account.'))}
+        </View>
+
+        <View style={styles.section}>
+          {renderSectionHeader('CLOUDVAULTER SUITE')}
+          {renderRow('film-outline', 'CloudVault Gallery (Netflix UI)', () => WebBrowser.openBrowserAsync('https://gallery.cloudvaulter.space'))}
+          {renderRow('play-circle-outline', 'About & 30s Keynote Video', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/about'))}
+          {renderRow('pricetag-outline', 'Transparent Pricing', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/pricing'))}
+          {renderRow('flask-outline', 'Beta Program Features', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/beta-features'))}
         </View>
 
         <View style={styles.section}>
@@ -156,7 +180,7 @@ export default function ProfileScreen() {
         <Text style={[styles.sloganFooter, { color: colors.mutedForeground }]}>
           Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
         </Text>
-        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.0</Text>
+        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.4</Text>
       </ScrollView>
 
       <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
