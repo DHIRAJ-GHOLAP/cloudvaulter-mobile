@@ -197,7 +197,7 @@ export default function FilesScreen({ navigation, route }: any) {
 
   const handleShareFile = async (file: any) => {
     try {
-      const res = await filesApi.getSignedUrl(file.id || file._id, 'download');
+      const res = await filesApi.getSignedUrl(file.key || file.id || file._id, 'download');
       if (res?.url) {
         if (await Sharing.isAvailableAsync()) {
           const cacheDir = (FileSystem as any).cacheDirectory || (FileSystem as any).documentDirectory || '';

@@ -29,9 +29,11 @@ export default function BillingScreen() {
   
   // Data states
   const [balance, setBalance] = useState(0);
+  const [freeCredits, setFreeCredits] = useState(0);
   const [usage, setUsage] = useState<any>(null);
   const [pricing, setPricing] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
+  const [usageEvents, setUsageEvents] = useState<any[]>([]);
   
   // Topup state
   const [topupAmount, setTopupAmount] = useState('25');
@@ -39,20 +41,25 @@ export default function BillingScreen() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [balanceData, usageData, pricingData] = await Promise.allSettled([
+      const [balanceData, usageData, pricingData, eventsData] = await Promise.allSettled([
         walletApi.getBalance(),
         usageApi.getCurrent(),
         pricingApi.getConfig(),
+        walletApi.getUsageEvents(0, 20),
       ]);
       
       if (balanceData.status === 'fulfilled') {
         setBalance(balanceData.value.balance ?? user?.walletBalance ?? 0);
+        setFreeCredits(balanceData.value.free_credits ?? user?.freeCredits ?? 0);
       }
       if (usageData.status === 'fulfilled') {
         setUsage(usageData.value);
       }
       if (pricingData.status === 'fulfilled') {
         setPricing(pricingData.value);
+      }
+      if (eventsData.status === 'fulfilled') {
+        setUsageEvents(eventsData.value.events || []);
       }
       await refreshUser();
     } catch (error) {
@@ -61,7 +68,7 @@ export default function BillingScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.walletBalance, refreshUser]);
+  }, [user?.walletBalance, user?.freeCredits, refreshUser]);
 
   const fetchTransactions = useCallback(async () => {
     try {
@@ -108,13 +115,15 @@ export default function BillingScreen() {
     }
   };
 
-  const storageUsedBytes = usage?.storage_bytes ?? usage?.storage ?? 0;
+  const storageUsedBytes = usage?.storage_bytes ?? (usage?.storage_gb ? usage.storage_gb * 1024 ** 3 : 0);
+  const bandwidthUsedBytes = usage?.bandwidth_bytes ?? (usage?.bandwidth_gb ? usage.bandwidth_gb * 1024 ** 3 : 0);
   const storageLimitBytes = usage?.storage_limit ?? usage?.storageLimit ?? (100 * 1024 * 1024 * 1024);
   const storagePercent = Math.min(Math.round((storageUsedBytes / (storageLimitBytes || 1)) * 100), 100);
 
-  const storagePrice = pricing?.storage_price_per_gb ?? pricing?.storagePerGb ?? 1.5;
-  const bandwidthPrice = pricing?.bandwidth_price_per_gb ?? pricing?.bandwidthPerGb ?? 0.25;
-  const apiPrice = pricing?.api_price_per_10k ?? pricing?.apiPer10k ?? 1.0;
+  const storagePrice = pricing?.storage_per_gb_month ?? pricing?.storage_price_per_gb ?? pricing?.storagePerGb ?? 1.5;
+  const bandwidthPrice = pricing?.bandwidth_per_gb ?? pricing?.bandwidth_price_per_gb ?? pricing?.bandwidthPerGb ?? 0.5;
+  const apiPrice = pricing?.api_calls_per_10k ?? pricing?.api_price_per_10k ?? pricing?.apiPer10k ?? 2.0;
+  const effectiveBalance = balance + freeCredits;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -156,6 +165,11 @@ export default function BillingScreen() {
               </View>
               <Text style={styles.walletTitle}>Available Balance</Text>
               <Text style={styles.walletBalance}>{formatCurrency(balance)}</Text>
+              {freeCredits > 0 && (
+                <Text style={{ color: '#FFF', fontSize: 12, opacity: 0.9, marginBottom: 12 }}>
+                  + {formatCurrency(freeCredits)} free credits available
+                </Text>
+              )}
               <TouchableOpacity 
                 style={styles.walletTopupBtn}
                 onPress={() => setActiveTab('topup')}
@@ -191,7 +205,7 @@ export default function BillingScreen() {
               <View style={[styles.gridItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.gridItemLabel, { color: colors.mutedForeground }]}>Bandwidth</Text>
                 <Text style={[styles.gridItemValue, { color: colors.foreground }]}>
-                  {formatBytes(usage?.bandwidth_bytes ?? usage?.bandwidth ?? 0)}
+                  {formatBytes(bandwidthUsedBytes)}
                 </Text>
               </View>
               <View style={[styles.gridItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -202,11 +216,60 @@ export default function BillingScreen() {
               </View>
               <View style={[styles.gridItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.gridItemLabel, { color: colors.mutedForeground }]}>Billing Status</Text>
-                <Text style={[styles.gridItemValue, { color: balance > 0 ? '#16A34A' : '#DC2626' }]}>
-                  {balance > 0 ? 'Active' : 'Hold (₹0)'}
+                <Text style={[styles.gridItemValue, { color: effectiveBalance > 0 ? '#16A34A' : '#DC2626' }]}>
+                  {effectiveBalance > 0 ? 'Active' : 'Hold (₹0)'}
                 </Text>
               </View>
             </View>
+
+            {/* Estimated Period Bill */}
+            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.cardLabel, { color: colors.foreground }]}>Estimated Current Bill</Text>
+                <Text style={[styles.cardVal, { color: Colors.primary }]}>
+                  {formatCurrency(usage?.estimated_bill ?? 0)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Detailed Usage Events */}
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Detailed Usage Activity</Text>
+            {usageEvents.length === 0 ? (
+              <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
+                  No detailed usage events recorded yet. Uploads, downloads, previews, and API actions will appear here.
+                </Text>
+              </View>
+            ) : (
+              usageEvents.slice(0, 15).map((ev: any, idx: number) => {
+                const evBytes = (ev.storage_bytes || 0) > 0 ? ev.storage_bytes : (ev.bandwidth_bytes || 0);
+                return (
+                  <View
+                    key={ev.id || idx}
+                    style={[styles.transactionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  >
+                    <View style={[styles.txIconContainer, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
+                      <Ionicons
+                        name={ev.event_type === 'download' ? 'download-outline' : ev.event_type === 'delete' ? 'trash-outline' : 'cloud-upload-outline'}
+                        size={18}
+                        color={Colors.primary}
+                      />
+                    </View>
+                    <View style={styles.txDetails}>
+                      <Text style={[styles.txDesc, { color: colors.foreground }]} numberOfLines={1}>
+                        {(ev.event_type || 'event').replace(/_/g, ' ').toUpperCase()}{ev.file_name ? ` • ${ev.file_name}` : ''}
+                      </Text>
+                      <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
+                        {evBytes > 0 ? `${formatBytes(evBytes)} • ` : ''}{ev.api_calls || 1} call • {formatDate(ev.created_at)}
+                      </Text>
+                    </View>
+                    <Text style={[styles.txAmount, { color: ev.is_free || (ev.cost_estimate ?? 0) <= 0 ? '#16A34A' : '#DC2626' }]}>
+                      {ev.is_free || (ev.cost_estimate ?? 0) <= 0 ? 'Free' : `-${formatCurrency(ev.cost_estimate || 0)}`}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
 
             {/* Pricing Rates */}
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Transparent Pricing</Text>

@@ -37,22 +37,24 @@ export default function FilePreviewScreen() {
   const [loadingUrl, setLoadingUrl] = useState(true);
   const [downloading, setDownloading] = useState(false);
 
-  const fileId = file.id || file._id;
+  const fileKeyOrId = file.key || file.id || file._id;
   const fileName = file.filename || file.name || 'File';
   const contentType = file.content_type || file.type || '';
   const isImage = contentType.startsWith('image/');
   const isVideo = contentType.startsWith('video/');
 
-  const hasBalance = user?.walletBalance === undefined || user.walletBalance > 0;
+  const hasBalance =
+    user?.walletBalance === undefined ||
+    (user.walletBalance + (user.freeCredits ?? 0)) > 0;
 
   useEffect(() => {
     const fetchSignedUrl = async () => {
-      if (!fileId || !hasBalance) {
+      if (!fileKeyOrId || !hasBalance) {
         setLoadingUrl(false);
         return;
       }
       try {
-        const res = await filesApi.getSignedUrl(fileId, 'download');
+        const res = await filesApi.getSignedUrl(fileKeyOrId, 'download');
         if (res?.url) {
           setSignedUrl(res.url);
         }
@@ -63,7 +65,7 @@ export default function FilePreviewScreen() {
       }
     };
     fetchSignedUrl();
-  }, [fileId, hasBalance]);
+  }, [fileKeyOrId, hasBalance]);
 
   const handleDownload = async () => {
     if (!hasBalance) {

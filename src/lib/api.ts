@@ -28,6 +28,7 @@ const mapUser = (u: any) => ({
   email: u.email ?? '',
   role: (u.is_admin ? 'admin' : 'user') as 'user' | 'admin',
   walletBalance: u.wallet_balance,
+  freeCredits: u.free_credits ?? 0,
   is_active: u.is_active,
   email_verified: u.email_verified,
 });
@@ -160,14 +161,21 @@ export const filesApi = {
 export const walletApi = {
   getBalance: async () => {
     const { data } = await apiClient.get('/wallet/balance');
-    return data as { balance: number; currency: string };
+    return data as { balance: number; free_credits?: number; currency: string };
   },
 
   getTransactions: async (skip = 0, limit = 50) => {
     const { data } = await apiClient.get('/wallet/transactions', {
       params: { skip, limit },
     });
-    return data as { transactions: any[]; total: number };
+    return data as { transactions: any[]; total: number; total_credits?: number; total_debits?: number };
+  },
+
+  getUsageEvents: async (skip = 0, limit = 30) => {
+    const { data } = await apiClient.get('/wallet/usage/events', {
+      params: { skip, limit },
+    });
+    return data as { events: any[]; total: number };
   },
 
   createOrder: async (amount: number) => {

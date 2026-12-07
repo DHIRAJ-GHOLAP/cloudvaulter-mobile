@@ -8,6 +8,7 @@ export interface User {
   email: string;
   role: 'user' | 'admin';
   walletBalance?: number;
+  freeCredits?: number;
   is_active?: boolean;
   email_verified?: boolean;
 }
