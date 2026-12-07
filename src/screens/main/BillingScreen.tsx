@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { walletApi, usageApi, pricingApi } from '../../lib/api';
 import { Colors } from '../../constants/colors';
 import { formatBytes, formatCurrency, formatDate } from '../../lib/utils';
+import * as WebBrowser from 'expo-web-browser';
 
 export default function BillingScreen() {
   const { colors, isDark } = useTheme();
@@ -96,16 +97,12 @@ export default function BillingScreen() {
     
     try {
       setLoading(true);
-      const data = await walletApi.createOrder(num);
-      if (data) {
-        Alert.alert(
-          'Payment Gateway',
-          `Order for ₹${num.toFixed(2)} generated successfully. Razorpay checkout will load.`,
-          [{ text: 'OK', onPress: () => { fetchData(); setActiveTab('overview'); } }]
-        );
-      }
+      await WebBrowser.openBrowserAsync(`https://app.cloudvaulter.space/billing?topup=${num}`);
+      // Refresh balance once user returns from payment sheet
+      await fetchData();
+      setActiveTab('overview');
     } catch (error: any) {
-      Alert.alert('Top Up Notice', error?.message || 'Could not initialize payment order.');
+      Alert.alert('Top Up Notice', error?.message || 'Could not launch payment gateway.');
     } finally {
       setLoading(false);
     }
