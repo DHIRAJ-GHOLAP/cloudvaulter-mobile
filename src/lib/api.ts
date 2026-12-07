@@ -94,7 +94,15 @@ export const authApi = {
   },
 
   forgotPassword: async (email: string) => {
-    const { data } = await apiClient.post('/auth/forgot-password', { email });
+    const { data } = await apiClient.post('/auth/forgot-password', { email, source: 'mobile' });
+    return data as { message: string };
+  },
+
+  resetPassword: async (token: string, newPassword: string) => {
+    const { data } = await apiClient.post('/auth/reset-password', {
+      token,
+      new_password: newPassword,
+    });
     return data as { message: string };
   },
 

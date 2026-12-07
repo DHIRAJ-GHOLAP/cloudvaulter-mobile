@@ -1,13 +1,13 @@
 import 'react-native-gesture-handler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Linking, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
@@ -18,6 +18,7 @@ import { Colors } from './src/constants/colors';
 import LoginScreen from './src/screens/auth/LoginScreen';
 import RegisterScreen from './src/screens/auth/RegisterScreen';
 import ForgotPasswordScreen from './src/screens/auth/ForgotPasswordScreen';
+import ResetPasswordScreen from './src/screens/auth/ResetPasswordScreen';
 
 // Main Screens
 import DashboardScreen from './src/screens/main/DashboardScreen';
@@ -33,6 +34,7 @@ export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
+  ResetPassword: { token?: string };
 };
 
 export type MainTabParamList = {
@@ -115,6 +117,7 @@ function AuthNavigator() {
       <AuthStack.Screen name="Login" component={LoginScreen} />
       <AuthStack.Screen name="Register" component={RegisterScreen} />
       <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <AuthStack.Screen name="ResetPassword" component={ResetPasswordScreen} />
     </AuthStack.Navigator>
   );
 }
@@ -155,9 +158,35 @@ function MainNavigator() {
   );
 }
 
+const linking = {
+  prefixes: ['cloudvaulter://', 'space.cloudvaulter.app://', 'https://app.cloudvaulter.space'],
+  config: {
+    screens: {
+      ResetPassword: 'reset-password',
+      ForgotPassword: 'forgot-password',
+      Login: 'login',
+      Register: 'register',
+    },
+  },
+};
+
 function AppContent() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, loginWithAccessToken } = useAuth();
   const { colors, isDark } = useTheme();
+
+  useEffect(() => {
+    const handleDeepLink = (url: string | null) => {
+      if (!url) return;
+      const accessMatch = url.match(/[?&]access_token=([^&#]+)/);
+      if (accessMatch?.[1]) {
+        loginWithAccessToken(decodeURIComponent(accessMatch[1])).catch(() => {});
+      }
+    };
+
+    Linking.getInitialURL().then(handleDeepLink).catch(() => {});
+    const sub = Linking.addEventListener('url', (event) => handleDeepLink(event.url));
+    return () => sub.remove();
+  }, [loginWithAccessToken]);
 
   if (isLoading) {
     return (
@@ -181,7 +210,7 @@ export default function App() {
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
-            <NavigationContainer>
+            <NavigationContainer linking={linking}>
               <AppContent />
             </NavigationContainer>
             <Toast />

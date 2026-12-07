@@ -20,6 +20,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: (googleToken: string) => Promise<void>;
+  loginWithAccessToken: (accessToken: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<{requiresVerification?: boolean; message?: string}>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -72,6 +73,14 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     await AsyncStorage.setItem('cv_user', JSON.stringify(u));
   }, []);
 
+  const loginWithAccessToken = useCallback(async (accessToken: string) => {
+    await AsyncStorage.setItem('cv_auth_token', accessToken);
+    const fresh = await authApi.getCurrentUser(accessToken);
+    setToken(accessToken);
+    setUser(fresh);
+    await AsyncStorage.setItem('cv_user', JSON.stringify(fresh));
+  }, []);
+
   const register = useCallback(async (name: string, email: string, password: string) => {
     const result = await authApi.register(name, email, password);
     if (result.access_token && result.user) {
@@ -112,7 +121,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, isAuthenticated: !!user && !!token, login, loginWithGoogle, register, logout, refreshUser, updateUser }}>
+    <AuthContext.Provider value={{ user, token, isLoading, isAuthenticated: !!user && !!token, login, loginWithGoogle, loginWithAccessToken, register, logout, refreshUser, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

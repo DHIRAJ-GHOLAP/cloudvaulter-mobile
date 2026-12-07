@@ -65,6 +65,14 @@ export default function ForgotPasswordScreen({ navigation }: any) {
               >
                 <Text style={styles.buttonText}>Back to Login</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={{ marginTop: 14, padding: 8 }}
+                onPress={() => navigation.navigate('ResetPassword')}
+              >
+                <Text style={{ color: Colors.primary, fontSize: 13, fontWeight: '600' }}>
+                  Enter Reset Token in App
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : (
             <>
@@ -101,6 +109,15 @@ export default function ForgotPasswordScreen({ navigation }: any) {
                 ) : (
                   <Text style={styles.buttonText}>Send Reset Link</Text>
                 )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{ marginTop: 16, alignItems: 'center' }}
+                onPress={() => navigation.navigate('ResetPassword')}
+              >
+                <Text style={{ color: Colors.primary, fontSize: 13, fontWeight: '600' }}>
+                  Already have a reset token? Enter it here
+                </Text>
               </TouchableOpacity>
             </>
           )}
