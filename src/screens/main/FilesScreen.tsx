@@ -18,6 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
+import * as Clipboard from 'expo-clipboard';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { filesApi, vaultApi } from '../../lib/api';
@@ -271,6 +272,32 @@ export default function FilesScreen({ navigation, route }: any) {
     setPath(path.slice(0, index + 1));
   };
 
+  const handleToggleShareFolder = async (folder: any) => {
+    const folderId = folder.id || folder._id;
+    const nextShared = !folder.is_shared;
+    try {
+      const res = await filesApi.toggleFolderSharing(folderId, nextShared);
+      await loadFiles();
+      if (nextShared && res?.share_token) {
+        const shareUrl = `https://app.cloudvaulter.space/shared/${res.share_token}`;
+        await Clipboard.setStringAsync(shareUrl);
+        Toast.show({
+          type: 'success',
+          text1: 'Folder Shared — Link Copied',
+          text2: shareUrl,
+        });
+      } else {
+        Toast.show({
+          type: 'info',
+          text1: 'Folder Sharing Disabled',
+          text2: folder.name || 'Folder is now private',
+        });
+      }
+    } catch (err: any) {
+      Alert.alert('Share Error', err?.response?.data?.detail || err?.message || 'Could not update folder sharing.');
+    }
+  };
+
   // ─── FILTERING ─────────────────────────────────────────────────────────────
   const filteredFolders = folders.filter((f) =>
     (f.name || '').toLowerCase().includes(searchQuery.toLowerCase())
@@ -417,6 +444,17 @@ export default function FilesScreen({ navigation, route }: any) {
           <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
             Upload documents or tag existing files to this Life Vault category.
           </Text>
+          {path.length > 1 && (
+            <TouchableOpacity
+              style={[styles.emptyBackBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+              onPress={() => navigateToBreadcrumb(path.length - 2)}
+            >
+              <Ionicons name="arrow-up" size={16} color={Colors.primary} />
+              <Text style={[styles.emptyBackBtnText, { color: colors.foreground }]}>
+                Back to {path[path.length - 2]?.name || 'Parent'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       ) : (
         <FlatList
@@ -425,6 +463,25 @@ export default function FilesScreen({ navigation, route }: any) {
           numColumns={viewMode === 'grid' ? 2 : 1}
           keyExtractor={(item) => item.id || item._id}
           contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            path.length > 1 ? (
+              <TouchableOpacity
+                style={[styles.listCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 10 }]}
+                onPress={() => navigateToBreadcrumb(path.length - 2)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.folderIconWrapper, { backgroundColor: colors.surfaceVariant }]}>
+                  <Ionicons name="return-up-back" size={20} color={colors.foreground} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.itemTitle, { color: colors.foreground }]}>..</Text>
+                  <Text style={[styles.itemSub, { color: colors.mutedForeground }]}>
+                    Back to {path[path.length - 2]?.name || 'Home'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ) : null
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -439,7 +496,7 @@ export default function FilesScreen({ navigation, route }: any) {
                 <TouchableOpacity
                   style={[
                     viewMode === 'grid' ? styles.gridCard : styles.listCard,
-                    { backgroundColor: colors.card, borderColor: colors.border },
+                    { backgroundColor: colors.card, borderColor: item.is_shared ? Colors.primary : colors.border },
                   ]}
                   onPress={() => navigateIntoFolder(item)}
                   activeOpacity={0.7}
@@ -452,9 +509,21 @@ export default function FilesScreen({ navigation, route }: any) {
                       {item.name || 'Folder'}
                     </Text>
                     <Text style={[styles.itemSub, { color: colors.mutedForeground }]}>
+                      {item.is_shared ? 'Shared · ' : ''}
                       {formatDate(item.created_at || item.updated_at)}
                     </Text>
                   </View>
+                  <TouchableOpacity
+                    onPress={() => handleToggleShareFolder(item)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={{ marginRight: 12 }}
+                  >
+                    <Ionicons
+                      name={item.is_shared ? 'link' : 'share-social-outline'}
+                      size={18}
+                      color={item.is_shared ? Colors.primary : colors.mutedForeground}
+                    />
+                  </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => handleDeleteItem(item.id || item._id, true)}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -749,6 +818,8 @@ const styles = StyleSheet.create({
   centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   emptyTitle: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
   emptySub: { fontSize: 12, textAlign: 'center' },
+  emptyBackBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, borderWidth: 1 },
+  emptyBackBtnText: { fontSize: 13, fontWeight: '600' },
   listContent: { padding: 16, paddingBottom: 90 },
   listCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1, marginBottom: 8 },
   gridCard: { flex: 1, margin: 4, padding: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center' },

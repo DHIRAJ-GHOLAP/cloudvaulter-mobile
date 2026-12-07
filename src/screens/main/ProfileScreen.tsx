@@ -1,16 +1,58 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  Linking,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
+import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
+import { userApi } from '../../lib/api';
 import { Colors } from '../../constants/colors';
 
 export default function ProfileScreen() {
   const { colors, isDark, theme, setTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const navigation = useNavigation<any>();
+
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editName, setEditName] = useState(user?.name || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const openEditProfile = () => {
+    setEditName(user?.name || '');
+    setEditModalVisible(true);
+  };
+
+  const handleSaveProfile = async () => {
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      Alert.alert('Invalid Name', 'Please enter your display name.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      const updated = await userApi.updateProfile({ name: trimmed });
+      updateUser({ name: updated?.name || trimmed });
+      setEditModalVisible(false);
+      Toast.show({ type: 'success', text1: 'Profile updated', text2: trimmed });
+    } catch (err: any) {
+      Alert.alert('Update Failed', err?.response?.data?.detail || err?.message || 'Could not save profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const getInitials = (name?: string) => {
     if (!name) return 'U';
@@ -77,42 +119,82 @@ export default function ProfileScreen() {
         <View style={styles.section}>
           {renderSectionHeader('ACCOUNT')}
           {renderRow('shield-checkmark-outline', 'Emergency Life Vault & QR Card', () => navigation.navigate('EmergencyVault'))}
-          {renderRow('person-outline', 'Edit Profile', () => Alert.alert('Edit Profile', 'Profile editing is active on your web dashboard.'))}
-          {renderRow('lock-closed-outline', 'Change Password', () => Alert.alert('Change Password', 'Use the password reset link on login or web dashboard.'))}
-          {renderRow('mail-outline', 'Email Preferences', () => Alert.alert('Email Preferences', 'Email notifications are enabled.'))}
+          {renderRow('person-outline', 'Edit Profile', openEditProfile)}
+          {renderRow('lock-closed-outline', 'Change Password', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/forgot-password'))}
+          {renderRow('mail-outline', 'Email Preferences', () => Alert.alert('Email Preferences', 'Security and billing email alerts are active for your account.'))}
         </View>
 
         <View style={styles.section}>
           {renderSectionHeader('APP SETTINGS')}
           {renderRow('color-palette-outline', 'Theme', handleToggleTheme, theme === 'system' ? 'System' : isDark ? 'Dark' : 'Light')}
-          {renderRow('notifications-outline', 'Notifications', () => Alert.alert('Notifications', 'Push notifications enabled.'))}
+          {renderRow('notifications-outline', 'Notifications', () => Alert.alert('Notifications', 'Vault and billing notifications are active.'))}
         </View>
 
         <View style={styles.section}>
           {renderSectionHeader('DEVELOPER')}
           {renderRow('key-outline', 'API Keys & Stats', () => navigation.navigate('Developer'))}
-          {renderRow('document-text-outline', 'API Documentation', () => Alert.alert('API Docs', 'Available at https://api.cloudvaulter.space/docs'))}
+          {renderRow('document-text-outline', 'API Documentation', () => WebBrowser.openBrowserAsync('https://api.cloudvaulter.space/docs'))}
         </View>
 
         <View style={styles.section}>
           {renderSectionHeader('SUPPORT')}
-          {renderRow('help-circle-outline', 'Help & FAQ')}
-          {renderRow('chatbubble-outline', 'Contact Support')}
-          {renderRow('shield-checkmark-outline', 'Privacy Policy')}
-          {renderRow('document-outline', 'Terms of Service')}
+          {renderRow('help-circle-outline', 'Help & FAQ', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space'))}
+          {renderRow('chatbubble-outline', 'Contact Support', () => Linking.openURL('mailto:support@cloudvaulter.space?subject=CloudVaulter%20Support'))}
+          {renderRow('shield-checkmark-outline', 'Privacy Policy', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/privacy'))}
+          {renderRow('document-outline', 'Terms of Service', () => WebBrowser.openBrowserAsync('https://app.cloudvaulter.space/terms'))}
         </View>
 
         <View style={styles.section}>
           {renderSectionHeader('DANGER ZONE')}
-          {renderRow('trash-outline', 'Delete Account', () => Alert.alert('Delete Account', 'Please contact support to permanently delete your account.'), undefined, true)}
+          {renderRow('trash-outline', 'Delete Account', () => Linking.openURL('mailto:support@cloudvaulter.space?subject=Account%20Deletion%20Request'), undefined, true)}
         </View>
 
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
           <Text style={styles.logoutText}>Log Out</Text>
         </TouchableOpacity>
 
-        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.0 (Build 1)</Text>
+        <Text style={[styles.sloganFooter, { color: colors.mutedForeground }]}>
+          Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
+        </Text>
+        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.0</Text>
       </ScrollView>
+
+      <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Edit Profile</Text>
+            <Text style={[styles.modalLabel, { color: colors.mutedForeground }]}>Display Name</Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.foreground }]}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Your name"
+              placeholderTextColor={colors.mutedForeground}
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { borderColor: colors.border }]}
+                onPress={() => setEditModalVisible(false)}
+                disabled={savingProfile}
+              >
+                <Text style={[styles.modalCancelText, { color: colors.foreground }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, { backgroundColor: Colors.primary }]}
+                onPress={handleSaveProfile}
+                disabled={savingProfile}
+              >
+                {savingProfile ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Save</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -135,7 +217,18 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontWeight: '500' },
   rowRight: { flexDirection: 'row', alignItems: 'center' },
   rightText: { marginRight: 8, fontSize: 13 },
-  logoutButton: { margin: 24, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#DC2626', alignItems: 'center', backgroundColor: 'rgba(220, 38, 38, 0.08)' },
+  logoutButton: { margin: 24, marginBottom: 16, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#DC2626', alignItems: 'center', backgroundColor: 'rgba(220, 38, 38, 0.08)' },
   logoutText: { color: '#DC2626', fontSize: 15, fontWeight: '700' },
+  sloganFooter: { textAlign: 'center', paddingHorizontal: 28, fontSize: 12, lineHeight: 17, marginBottom: 6 },
   version: { textAlign: 'center', marginBottom: 32, fontSize: 12 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', paddingHorizontal: 24 },
+  modalCard: { borderRadius: 14, borderWidth: 1, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: '700', marginBottom: 14 },
+  modalLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+  modalInput: { height: 46, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, fontSize: 15, marginBottom: 18 },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
+  modalCancelBtn: { paddingHorizontal: 16, height: 40, borderRadius: 10, borderWidth: 1, justifyContent: 'center' },
+  modalCancelText: { fontSize: 14, fontWeight: '600' },
+  modalSaveBtn: { paddingHorizontal: 20, height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center', minWidth: 80 },
+  modalSaveText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
 });

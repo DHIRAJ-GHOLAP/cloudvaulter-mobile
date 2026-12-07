@@ -22,6 +22,7 @@ import ForgotPasswordScreen from './src/screens/auth/ForgotPasswordScreen';
 // Main Screens
 import DashboardScreen from './src/screens/main/DashboardScreen';
 import FilesScreen from './src/screens/main/FilesScreen';
+import PhotosScreen from './src/screens/main/PhotosScreen';
 import BillingScreen from './src/screens/main/BillingScreen';
 import ProfileScreen from './src/screens/main/ProfileScreen';
 import DeveloperScreen from './src/screens/main/DeveloperScreen';
@@ -37,6 +38,7 @@ export type AuthStackParamList = {
 export type MainTabParamList = {
   Dashboard: undefined;
   Files: undefined;
+  Photos: undefined;
   Billing: undefined;
   Profile: undefined;
 };
@@ -70,8 +72,9 @@ function MainTabs() {
           height: 62,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
+          fontSize: 10,
+          fontWeight: '700',
+          letterSpacing: 0.2,
         },
         tabBarIcon: ({ focused, color, size }) => {
           let iconName: keyof typeof Ionicons.glyphMap = 'home';
@@ -79,6 +82,8 @@ function MainTabs() {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Files') {
             iconName = focused ? 'folder' : 'folder-outline';
+          } else if (route.name === 'Photos') {
+            iconName = focused ? 'images' : 'images-outline';
           } else if (route.name === 'Billing') {
             iconName = focused ? 'wallet' : 'wallet-outline';
           } else if (route.name === 'Profile') {
@@ -90,6 +95,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Home' }} />
       <Tab.Screen name="Files" component={FilesScreen} options={{ title: 'Files' }} />
+      <Tab.Screen name="Photos" component={PhotosScreen} options={{ title: 'Photos' }} />
       <Tab.Screen name="Billing" component={BillingScreen} options={{ title: 'Billing' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
     </Tab.Navigator>

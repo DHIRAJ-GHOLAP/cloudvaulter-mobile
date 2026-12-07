@@ -45,7 +45,7 @@ export default function FilePreviewScreen() {
 
   const hasBalance =
     user?.walletBalance === undefined ||
-    (user.walletBalance + (user.freeCredits ?? 0)) > 0;
+    Number(user.walletBalance) > 0;
 
   useEffect(() => {
     const fetchSignedUrl = async () => {
@@ -54,7 +54,8 @@ export default function FilePreviewScreen() {
         return;
       }
       try {
-        const res = await filesApi.getSignedUrl(fileKeyOrId, 'download');
+        const purpose = isImage ? 'preview' : isVideo ? 'stream' : 'download';
+        const res = await filesApi.getSignedUrl(fileKeyOrId, purpose);
         if (res?.url) {
           setSignedUrl(res.url);
         }
@@ -65,26 +66,28 @@ export default function FilePreviewScreen() {
       }
     };
     fetchSignedUrl();
-  }, [fileKeyOrId, hasBalance]);
+  }, [fileKeyOrId, hasBalance, isImage, isVideo]);
 
   const handleDownload = async () => {
     if (!hasBalance) {
-      Alert.alert('Top Up Required', 'Your wallet balance is ₹0. Please add balance to download files.', [
+      Alert.alert('Top Up Required', 'Your wallet balance is ₹0. Please top up from ₹5 to download files.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Top Up', onPress: () => navigation.navigate('Billing') },
       ]);
       return;
     }
 
-    if (!signedUrl) {
-      Alert.alert('Error', 'Download link is not available.');
-      return;
-    }
     setDownloading(true);
     try {
+      const dlRes = await filesApi.getSignedUrl(fileKeyOrId, 'download');
+      const downloadUrl = dlRes?.url || signedUrl;
+      if (!downloadUrl) {
+        Alert.alert('Error', 'Download link is not available.');
+        return;
+      }
       const docDir = (FileSystem as any).documentDirectory || (FileSystem as any).cacheDirectory || '';
       const localUri = `${docDir}${fileName}`;
-      const downloadRes = await FileSystem.downloadAsync(signedUrl, localUri);
+      const downloadRes = await FileSystem.downloadAsync(downloadUrl, localUri);
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(downloadRes.uri);
       } else {
@@ -159,7 +162,7 @@ export default function FilePreviewScreen() {
             </View>
             <Text style={[styles.fileName, { color: colors.foreground }]}>Wallet Top-Up Required</Text>
             <Text style={[styles.fileType, { color: colors.mutedForeground, textAlign: 'center', marginBottom: 20 }]}>
-              Your wallet balance is ₹0.00. High-resolution previews, media streaming, and downloads require active wallet credits.
+              Your wallet balance is ₹0.00. Top up from ₹5 to preview, stream, and download files.
             </Text>
             <TouchableOpacity
               style={[styles.primaryActionBtn, { backgroundColor: Colors.primary }]}

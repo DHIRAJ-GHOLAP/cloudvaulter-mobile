@@ -112,7 +112,7 @@ export default function RegisterScreen({ navigation }: any) {
             </View>
             <Text style={[styles.title, { color: colors.foreground }]}>Create an Account</Text>
             <Text style={[styles.subText, { color: colors.mutedForeground }]}>
-              Join CloudVaulter for seamless cloud storage
+              Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
             </Text>
           </View>
 
@@ -137,8 +137,8 @@ export default function RegisterScreen({ navigation }: any) {
             style={[
               styles.googleButton,
               {
-                backgroundColor: isDark ? '#252018' : '#FFFFFF',
-                borderColor: isDark ? '#3D3730' : '#D0CECC',
+                backgroundColor: colors.card,
+                borderColor: colors.border,
               },
             ]}
             onPress={() => {

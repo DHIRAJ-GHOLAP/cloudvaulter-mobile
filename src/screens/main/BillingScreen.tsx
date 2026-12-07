@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { walletApi, usageApi, pricingApi } from '../../lib/api';
@@ -85,6 +86,13 @@ export default function BillingScreen() {
     if (activeTab === 'overview') fetchData();
     if (activeTab === 'transactions') fetchTransactions();
   }, [activeTab, fetchData, fetchTransactions]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab === 'overview') fetchData();
+      if (activeTab === 'transactions') fetchTransactions();
+    }, [activeTab, fetchData, fetchTransactions])
+  );
 
   const handleRefresh = () => {
     setRefreshing(true);

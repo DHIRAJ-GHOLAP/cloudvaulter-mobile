@@ -20,6 +20,26 @@ apiClient.interceptors.request.use(async (config) => {
   return config;
 });
 
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const status = error?.response?.status;
+    const reqUrl: string = error?.config?.url || '';
+    if (status === 401 && !reqUrl.includes('/auth/')) {
+      await AsyncStorage.multiRemove(['cv_auth_token', 'cv_user']);
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const mapUser = (u: any) => ({
@@ -129,6 +149,11 @@ export const filesApi = {
 
   deleteFolder: async (folderId: string) => {
     await apiClient.delete(`/files/folders/${folderId}`);
+  },
+
+  getMedia: async (limit = 120) => {
+    const { data } = await apiClient.get('/files/media', { params: { limit } });
+    return data as any[];
   },
 
   getSignedUrl: async (fileId: string, purpose = 'download') => {

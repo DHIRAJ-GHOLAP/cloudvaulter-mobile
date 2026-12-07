@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { authApi } from '../lib/api';
+import { authApi, setUnauthorizedHandler } from '../lib/api';
 
 export interface User {
   id: string;
@@ -89,6 +89,14 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
     setToken(null);
     await AsyncStorage.multiRemove(['cv_auth_token', 'cv_user']);
   }, [token]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setToken(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     if (!token) return;

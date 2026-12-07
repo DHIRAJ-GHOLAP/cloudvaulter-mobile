@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi, walletApi, filesApi } from '../../lib/api';
@@ -67,6 +68,12 @@ export default function DashboardScreen({ navigation }: any) {
   useEffect(() => {
     loadData();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -144,7 +151,7 @@ export default function DashboardScreen({ navigation }: any) {
           <Text style={styles.walletHeroAmount}>
             {formatCurrency(stats.walletBalance)}
           </Text>
-          <Text style={styles.walletHeroSub}>Pay-as-you-go billing • Auto-renew active</Text>
+          <Text style={styles.walletHeroSub}>Shape it your way — pay only for what you use</Text>
         </TouchableOpacity>
 
         {/* Stat Cards Grid */}
@@ -217,10 +224,10 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.quickActionsRow}>
           <TouchableOpacity
             style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Developer')}
+            onPress={() => navigation.navigate('Photos')}
           >
-            <Ionicons name="code-slash" size={24} color="#7C3AED" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Dev API</Text>
+            <Ionicons name="images" size={24} color="#0EA5E9" />
+            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Photos</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -241,10 +248,10 @@ export default function DashboardScreen({ navigation }: any) {
 
           <TouchableOpacity
             style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Billing')}
+            onPress={() => navigation.navigate('Developer')}
           >
-            <Ionicons name="card" size={24} color="#16A34A" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Billing</Text>
+            <Ionicons name="code-slash" size={24} color="#7C3AED" />
+            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Dev API</Text>
           </TouchableOpacity>
         </View>
 

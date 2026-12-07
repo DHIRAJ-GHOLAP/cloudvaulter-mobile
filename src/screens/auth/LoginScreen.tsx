@@ -98,7 +98,7 @@ export default function LoginScreen({ navigation }: any) {
             </View>
             <Text style={[styles.logoText, { color: colors.foreground }]}>CloudVaulter</Text>
             <Text style={[styles.subText, { color: colors.mutedForeground }]}>
-              Secure, serverless cloud storage for all your files
+              Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
             </Text>
           </View>
 
@@ -115,8 +115,8 @@ export default function LoginScreen({ navigation }: any) {
             style={[
               styles.googleButton,
               {
-                backgroundColor: isDark ? '#252018' : '#FFFFFF',
-                borderColor: isDark ? '#3D3730' : '#D0CECC',
+                backgroundColor: colors.card,
+                borderColor: colors.border,
               },
             ]}
             onPress={() => {
