@@ -34,7 +34,7 @@ export default function BillingScreen() {
   const [transactions, setTransactions] = useState<any[]>([]);
   
   // Topup state
-  const [topupAmount, setTopupAmount] = useState('100');
+  const [topupAmount, setTopupAmount] = useState('25');
   
   const fetchData = useCallback(async () => {
     try {
@@ -90,8 +90,8 @@ export default function BillingScreen() {
 
   const handleTopUp = async () => {
     const num = Number(topupAmount);
-    if (!topupAmount || isNaN(num) || num <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid amount to top up (min ₹10).');
+    if (!topupAmount || isNaN(num) || num < 5) {
+      Alert.alert('Invalid Amount', 'Please enter a valid amount to top up (min ₹5).');
       return;
     }
     
@@ -268,7 +268,7 @@ export default function BillingScreen() {
           <View>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Select Top-Up Amount</Text>
             <View style={styles.quickAmounts}>
-              {['50', '100', '200', '500'].map((amt) => (
+              {['5', '25', '100', '250'].map((amt) => (
                 <TouchableOpacity 
                   key={amt} 
                   style={[
