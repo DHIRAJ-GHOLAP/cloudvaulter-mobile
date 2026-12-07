@@ -29,7 +29,6 @@ export default function BillingScreen() {
   
   // Data states
   const [balance, setBalance] = useState(0);
-  const [freeCredits, setFreeCredits] = useState(0);
   const [usage, setUsage] = useState<any>(null);
   const [pricing, setPricing] = useState<any>(null);
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -50,7 +49,6 @@ export default function BillingScreen() {
       
       if (balanceData.status === 'fulfilled') {
         setBalance(balanceData.value.balance ?? user?.walletBalance ?? 0);
-        setFreeCredits(balanceData.value.free_credits ?? user?.freeCredits ?? 0);
       }
       if (usageData.status === 'fulfilled') {
         setUsage(usageData.value);
@@ -68,7 +66,7 @@ export default function BillingScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.walletBalance, user?.freeCredits, refreshUser]);
+  }, [user?.walletBalance, refreshUser]);
 
   const fetchTransactions = useCallback(async () => {
     try {
@@ -123,7 +121,6 @@ export default function BillingScreen() {
   const storagePrice = pricing?.storage_per_gb_month ?? pricing?.storage_price_per_gb ?? pricing?.storagePerGb ?? 1.5;
   const bandwidthPrice = pricing?.bandwidth_per_gb ?? pricing?.bandwidth_price_per_gb ?? pricing?.bandwidthPerGb ?? 0.5;
   const apiPrice = pricing?.api_calls_per_10k ?? pricing?.api_price_per_10k ?? pricing?.apiPer10k ?? 2.0;
-  const effectiveBalance = balance + freeCredits;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -165,11 +162,9 @@ export default function BillingScreen() {
               </View>
               <Text style={styles.walletTitle}>Available Balance</Text>
               <Text style={styles.walletBalance}>{formatCurrency(balance)}</Text>
-              {freeCredits > 0 && (
-                <Text style={{ color: '#FFF', fontSize: 12, opacity: 0.9, marginBottom: 12 }}>
-                  + {formatCurrency(freeCredits)} free credits available
-                </Text>
-              )}
+              <Text style={{ color: '#FFF', fontSize: 12, opacity: 0.9, marginBottom: 12 }}>
+                Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
+              </Text>
               <TouchableOpacity 
                 style={styles.walletTopupBtn}
                 onPress={() => setActiveTab('topup')}
@@ -216,8 +211,8 @@ export default function BillingScreen() {
               </View>
               <View style={[styles.gridItem, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.gridItemLabel, { color: colors.mutedForeground }]}>Billing Status</Text>
-                <Text style={[styles.gridItemValue, { color: effectiveBalance > 0 ? '#16A34A' : '#DC2626' }]}>
-                  {effectiveBalance > 0 ? 'Active' : 'Hold (₹0)'}
+                <Text style={[styles.gridItemValue, { color: balance > 0 ? '#16A34A' : '#DC2626' }]}>
+                  {balance > 0 ? 'Active' : 'Hold (₹0)'}
                 </Text>
               </View>
             </View>
