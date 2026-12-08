@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 24,
-    backgroundColor: 'rgba(255, 107, 0, 0.12)',
+    backgroundColor: 'rgba(11, 87, 208, 0.12)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,

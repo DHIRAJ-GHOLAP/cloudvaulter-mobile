@@ -460,8 +460,8 @@ export default function FilesScreen({ navigation, route }: any) {
                   onPress={() => navigateIntoFolder(item)}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.folderIconWrapper, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
-                    <Ionicons name="folder" size={24} color={Colors.primary} />
+                  <View style={[styles.folderIconWrapper, { backgroundColor: colors.accent }]}>
+                    <Ionicons name="folder" size={24} color={colors.accentForeground} />
                   </View>
                   <View style={{ flex: 1, marginRight: 8 }}>
                     <Text style={[styles.itemTitle, { color: colors.foreground }]} numberOfLines={1}>
@@ -578,13 +578,13 @@ export default function FilesScreen({ navigation, route }: any) {
         />
       )}
 
-      {/* Floating Action Button (FAB) */}
+      {/* Google Drive Rounded-Square FAB */}
       <TouchableOpacity
-        style={styles.fab}
+        style={[styles.fab, { backgroundColor: colors.accent, shadowColor: colors.shadow }]}
         onPress={() => setShowActionMenu(true)}
         activeOpacity={0.9}
       >
-        <Ionicons name="add" size={30} color="#FFFFFF" />
+        <Ionicons name="add" size={28} color={colors.accentForeground} />
       </TouchableOpacity>
 
       {/* Action Menu Modal */}
@@ -603,7 +603,7 @@ export default function FilesScreen({ navigation, route }: any) {
             <Text style={[styles.actionSheetTitle, { color: colors.foreground }]}>Add to CloudVaulter</Text>
 
             <TouchableOpacity style={styles.actionSheetOption} onPress={handlePickDocument}>
-              <View style={[styles.actionOptionIcon, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
+              <View style={[styles.actionOptionIcon, { backgroundColor: 'rgba(11, 87, 208, 0.12)' }]}>
                 <Ionicons name="document-attach-outline" size={22} color={Colors.primary} />
               </View>
               <View>
@@ -678,7 +678,7 @@ export default function FilesScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   topBar: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center', gap: 10 },
-  searchWrapper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 44 },
+  searchWrapper: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 24, paddingHorizontal: 14, height: 46 },
   searchInput: { flex: 1, fontSize: 14 },
   viewModeBtn: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   breadcrumbBar: { paddingHorizontal: 16, paddingVertical: 6 },
@@ -688,7 +688,7 @@ const styles = StyleSheet.create({
   uploadText: { fontSize: 12, fontWeight: '600' },
   uploadPercent: { fontSize: 12, fontWeight: '700' },
   progressBarTrack: { height: 6, backgroundColor: 'rgba(0,0,0,0.1)', borderRadius: 3, overflow: 'hidden' },
-  progressBarFill: { height: '100%', backgroundColor: '#FF6B00' },
+  progressBarFill: { height: '100%', backgroundColor: '#0B57D0' },
   centerContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   emptyTitle: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
   emptySub: { fontSize: 12, textAlign: 'center' },
@@ -703,7 +703,7 @@ const styles = StyleSheet.create({
   itemSub: { fontSize: 11 },
   tierBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   tierBadgeText: { fontSize: 9, fontWeight: '700' },
-  fab: { position: 'absolute', right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: '#FF6B00', alignItems: 'center', justifyContent: 'center', shadowColor: '#FF6B00', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
+  fab: { position: 'absolute', right: 20, bottom: 20, width: 56, height: 56, borderRadius: 16, backgroundColor: '#C2E7FF', alignItems: 'center', justifyContent: 'center', shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 8, elevation: 6 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 20 },
   modalBox: { borderRadius: 16, padding: 20, borderWidth: 1 },
   modalHeading: { fontSize: 18, fontWeight: '800', marginBottom: 12 },

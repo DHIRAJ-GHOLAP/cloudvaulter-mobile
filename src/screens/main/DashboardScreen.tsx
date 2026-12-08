@@ -112,10 +112,10 @@ export default function DashboardScreen({ navigation }: any) {
             <Text style={[styles.dateText, { color: colors.mutedForeground }]}>{todayStr}</Text>
           </View>
           <TouchableOpacity
-            style={[styles.profileAvatar, { backgroundColor: 'rgba(255, 107, 0, 0.15)' }]}
+            style={[styles.profileAvatar, { backgroundColor: colors.accent }]}
             onPress={() => navigation.navigate('Profile')}
           >
-            <Text style={styles.avatarText}>
+            <Text style={[styles.avatarText, { color: colors.accentForeground }]}>
               {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
             </Text>
           </TouchableOpacity>
@@ -169,7 +169,7 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.statsGrid}>
           {/* Storage Used */}
           <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
+            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(11, 87, 208, 0.12)' }]}>
               <Ionicons name="cloud-done-outline" size={22} color={Colors.primary} />
             </View>
             <Text style={[styles.statValue, { color: colors.foreground }]}>

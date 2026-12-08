@@ -254,7 +254,7 @@ export default function BillingScreen() {
                     key={ev.id || idx}
                     style={[styles.transactionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
                   >
-                    <View style={[styles.txIconContainer, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
+                    <View style={[styles.txIconContainer, { backgroundColor: 'rgba(11, 87, 208, 0.12)' }]}>
                       <Ionicons
                         name={ev.event_type === 'download' ? 'download-outline' : ev.event_type === 'delete' ? 'trash-outline' : 'cloud-upload-outline'}
                         size={18}
@@ -398,19 +398,19 @@ const styles = StyleSheet.create({
   tabText: { fontWeight: '600', fontSize: 14 },
   content: { flex: 1, padding: 16 },
   loader: { marginTop: 40 },
-  walletCard: { backgroundColor: '#FF6B00', borderRadius: 16, padding: 20, marginBottom: 20, shadowColor: '#FF6B00', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
+  walletCard: { backgroundColor: '#0B57D0', borderRadius: 16, padding: 20, marginBottom: 20, shadowColor: '#0B57D0', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 8, elevation: 4 },
   walletHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   walletBadge: { color: '#FFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.8, backgroundColor: 'rgba(0,0,0,0.18)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
   walletTitle: { color: '#FFF', fontSize: 13, opacity: 0.9, marginBottom: 4 },
   walletBalance: { color: '#FFF', fontSize: 34, fontWeight: '800', marginBottom: 16 },
   walletTopupBtn: { backgroundColor: '#FFFFFF', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
-  walletTopupBtnText: { color: '#FF6B00', fontWeight: '700', fontSize: 13 },
+  walletTopupBtnText: { color: '#0B57D0', fontWeight: '700', fontSize: 13 },
   sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 10, marginTop: 6 },
   card: { borderRadius: 14, padding: 16, marginBottom: 16, borderWidth: 1 },
   cardLabel: { fontSize: 14, fontWeight: '600' },
   cardVal: { fontSize: 14, fontWeight: '700' },
   progressContainer: { height: 8, borderRadius: 4, marginVertical: 12, overflow: 'hidden' },
-  progressBar: { height: '100%', backgroundColor: '#FF6B00', borderRadius: 4 },
+  progressBar: { height: '100%', backgroundColor: '#0B57D0', borderRadius: 4 },
   usageText: { textAlign: 'right', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '48%', padding: 14, borderRadius: 12, marginBottom: 12, borderWidth: 1 },

@@ -45,8 +45,8 @@ export const getFileColor = (contentType: string): string => {
   if (contentType.includes('video')) return '#0EA5E9';
   if (contentType.includes('audio')) return '#16A34A';
   if (contentType.includes('pdf')) return '#DC2626';
-  if (contentType.includes('zip') || contentType.includes('archive')) return '#D97706';
-  return '#FF6B00';
+  if (contentType.includes('zip') || contentType.includes('archive')) return '#F9AB00';
+  return '#0B57D0';
 };
 
 export const truncate = (str: string, maxLen: number): string => {

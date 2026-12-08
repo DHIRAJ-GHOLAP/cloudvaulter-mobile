@@ -157,7 +157,7 @@ export default function FilePreviewScreen() {
       <View style={styles.content}>
         {!hasBalance ? (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.iconContainer, { backgroundColor: 'rgba(255, 107, 0, 0.12)' }]}>
+            <View style={[styles.iconContainer, { backgroundColor: 'rgba(11, 87, 208, 0.12)' }]}>
               <Ionicons name="lock-closed" size={44} color={Colors.primary} />
             </View>
             <Text style={[styles.fileName, { color: colors.foreground }]}>Wallet Top-Up Required</Text>

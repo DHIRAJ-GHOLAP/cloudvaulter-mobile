@@ -56,28 +56,28 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabs() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
+        tabBarActiveTintColor: isDark ? '#E3E3E3' : '#1F1F1F',
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
-          backgroundColor: colors.card,
+          backgroundColor: isDark ? '#1E1F20' : '#F3F6FC',
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          paddingBottom: 6,
+          paddingBottom: 8,
           paddingTop: 6,
-          height: 62,
+          height: 68,
         },
         tabBarLabelStyle: {
-          fontSize: 10,
-          fontWeight: '700',
-          letterSpacing: 0.2,
+          fontSize: 11,
+          fontWeight: '600',
+          marginTop: 2,
         },
-        tabBarIcon: ({ focused, color, size }) => {
+        tabBarIcon: ({ focused }) => {
           let iconName: keyof typeof Ionicons.glyphMap = 'home';
           if (route.name === 'Dashboard') {
             iconName = focused ? 'home' : 'home-outline';
@@ -90,7 +90,22 @@ function MainTabs() {
           } else if (route.name === 'Profile') {
             iconName = focused ? 'person' : 'person-outline';
           }
-          return <Ionicons name={iconName} size={size} color={color} />;
+          return (
+            <View
+              style={{
+                backgroundColor: focused ? colors.accent : 'transparent',
+                paddingHorizontal: 14,
+                paddingVertical: 3,
+                borderRadius: 16,
+              }}
+            >
+              <Ionicons
+                name={iconName}
+                size={20}
+                color={focused ? colors.accentForeground : colors.mutedForeground}
+              />
+            </View>
+          );
         },
       })}
     >

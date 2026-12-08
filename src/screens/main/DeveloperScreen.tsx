@@ -393,7 +393,7 @@ export default function DeveloperScreen() {
                     style={styles.keyCopyBtn}
                     onPress={() => copyToClipboard(createdKey, 'API Key copied')}
                   >
-                    <Ionicons name="copy-outline" size={16} color="#FF6B00" />
+                    <Ionicons name="copy-outline" size={16} color="#1A73E8" />
                   </TouchableOpacity>
                 </View>
                 <TouchableOpacity style={styles.dismissKeyBtn} onPress={() => setCreatedKey(null)}>
@@ -432,7 +432,7 @@ export default function DeveloperScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.cardTitle, { color: colors.foreground }]}>{key.name}</Text>
                       <View style={styles.badgeRow}>
-                        <View style={[styles.miniBadge, { backgroundColor: 'rgba(255,107,0,0.15)' }]}>
+                        <View style={[styles.miniBadge, { backgroundColor: 'rgba(11,87,208,0.14)' }]}>
                           <Text style={[styles.miniBadgeText, { color: Colors.primary }]}>
                             {(key.key_type || 'secret').toUpperCase()}
                           </Text>
@@ -634,7 +634,7 @@ export default function DeveloperScreen() {
                     )
                   }
                 >
-                  <Ionicons name="copy-outline" size={14} color="#FF6B00" style={{ marginRight: 4 }} />
+                  <Ionicons name="copy-outline" size={14} color="#1A73E8" style={{ marginRight: 4 }} />
                   <Text style={styles.copySnippetText}>Copy</Text>
                 </TouchableOpacity>
               </View>
@@ -692,7 +692,7 @@ export default function DeveloperScreen() {
 
                   <View style={styles.badgeRow}>
                     {(w.events || ['file.uploaded']).map((ev: string) => (
-                      <View key={ev} style={[styles.miniBadge, { backgroundColor: 'rgba(255,107,0,0.12)' }]}>
+                      <View key={ev} style={[styles.miniBadge, { backgroundColor: 'rgba(11,87,208,0.12)' }]}>
                         <Text style={[styles.miniBadgeText, { color: Colors.primary }]}>{ev}</Text>
                       </View>
                     ))}
@@ -857,7 +857,7 @@ export default function DeveloperScreen() {
                     style={[
                       styles.scopeChip,
                       {
-                        backgroundColor: checked ? 'rgba(255,107,0,0.15)' : colors.background,
+                        backgroundColor: checked ? 'rgba(11,87,208,0.14)' : colors.background,
                         borderColor: checked ? Colors.primary : colors.border,
                       },
                     ]}
@@ -981,7 +981,7 @@ export default function DeveloperScreen() {
                     style={[
                       styles.scopeChip,
                       {
-                        backgroundColor: checked ? 'rgba(255,107,0,0.15)' : colors.background,
+                        backgroundColor: checked ? 'rgba(11,87,208,0.14)' : colors.background,
                         borderColor: checked ? Colors.primary : colors.border,
                       },
                     ]}
@@ -1060,7 +1060,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 12,
   },
-  keyDisplayText: { color: '#FF6B00', fontFamily: 'monospace', fontSize: 12, flex: 1, marginRight: 8 },
+  keyDisplayText: { color: '#A8C7FA', fontFamily: 'monospace', fontSize: 12, flex: 1, marginRight: 8 },
   keyCopyBtn: { padding: 4 },
   dismissKeyBtn: { alignSelf: 'flex-end', backgroundColor: '#16A34A', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 6 },
   dismissKeyBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
@@ -1098,7 +1098,7 @@ const styles = StyleSheet.create({
   codeSnippetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   codeSnippetTitle: { color: '#888', fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
   copySnippetBtn: { flexDirection: 'row', alignItems: 'center' },
-  copySnippetText: { color: '#FF6B00', fontSize: 11, fontWeight: '700' },
+  copySnippetText: { color: '#A8C7FA', fontSize: 11, fontWeight: '700' },
   codeSnippetContent: { color: '#F7F6F4', fontFamily: 'monospace', fontSize: 12, lineHeight: 18 },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   metricCard: { width: '48%', padding: 14, borderRadius: 12, marginBottom: 10, borderWidth: 1 },
