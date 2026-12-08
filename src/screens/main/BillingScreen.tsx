@@ -107,15 +107,18 @@ export default function BillingScreen() {
       Alert.alert('Invalid Amount', 'Please enter a valid amount to top up (min ₹5).');
       return;
     }
-    
+
     try {
       setLoading(true);
-      await WebBrowser.openBrowserAsync(`https://app.cloudvaulter.space/billing?topup=${num}`);
-      // Refresh balance once user returns from payment sheet
+      const order = await walletApi.createMobileOrder(num);
+      const result = await WebBrowser.openAuthSessionAsync(order.checkout_url, 'cloudvaulter://billing');
       await fetchData();
       setActiveTab('overview');
+      if (result.type === 'success' && result.url?.includes('payment=success')) {
+        Alert.alert('Top-Up Complete', `Funds added to ${order.account_email || user?.email || 'your account'}.`);
+      }
     } catch (error: any) {
-      Alert.alert('Top Up Notice', error?.message || 'Could not launch payment gateway.');
+      Alert.alert('Top Up Notice', error?.response?.data?.detail || error?.message || 'Could not launch payment gateway.');
     } finally {
       setLoading(false);
     }
@@ -378,7 +381,7 @@ export default function BillingScreen() {
             </TouchableOpacity>
             
             <Text style={[styles.infoNote, { color: colors.mutedForeground }]}>
-              Secure payments powered by Razorpay checkout
+              Topping up mobile account: {user?.email || 'Current User'}{'\n'}Secure payments powered by Razorpay checkout
             </Text>
           </View>
         )}

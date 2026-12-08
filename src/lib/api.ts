@@ -226,6 +226,18 @@ export const walletApi = {
     return data;
   },
 
+  createMobileOrder: async (amount: number) => {
+    const { data } = await apiClient.post('/payments/mobile-order', { amount });
+    return data as {
+      order_id: string;
+      amount: number;
+      currency: string;
+      razorpay_key_id: string;
+      checkout_url: string;
+      account_email: string;
+    };
+  },
+
   verifyPayment: async (payload: {
     razorpay_order_id: string;
     razorpay_payment_id: string;
