@@ -41,12 +41,14 @@ export const getFileIcon = (contentType: string): string => {
 };
 
 export const getFileColor = (contentType: string): string => {
-  if (contentType.includes('image')) return '#7C3AED';
-  if (contentType.includes('video')) return '#0EA5E9';
-  if (contentType.includes('audio')) return '#16A34A';
-  if (contentType.includes('pdf')) return '#DC2626';
-  if (contentType.includes('zip') || contentType.includes('archive')) return '#F9AB00';
-  return '#0B57D0';
+  if (contentType.includes('image')) return '#EA4335';
+  if (contentType.includes('video')) return '#EA4335';
+  if (contentType.includes('audio')) return '#E37400';
+  if (contentType.includes('pdf')) return '#EA4335';
+  if (contentType.includes('sheet') || contentType.includes('excel') || contentType.includes('csv')) return '#137333';
+  if (contentType.includes('presentation') || contentType.includes('powerpoint')) return '#F9AB00';
+  if (contentType.includes('zip') || contentType.includes('archive')) return '#5F6368';
+  return '#1A73E8';
 };
 
 export const truncate = (str: string, maxLen: number): string => {

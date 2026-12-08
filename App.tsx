@@ -39,14 +39,14 @@ export type AuthStackParamList = {
 
 export type MainTabParamList = {
   Dashboard: undefined;
-  Files: undefined;
   Photos: undefined;
   Billing: undefined;
-  Profile: undefined;
+  Files: undefined;
 };
 
 export type RootStackParamList = {
   MainTabs: undefined;
+  Profile: undefined;
   Developer: undefined;
   FilePreview: { file: any };
 };
@@ -63,46 +63,44 @@ function MainTabs() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: isDark ? '#E3E3E3' : '#1F1F1F',
-        tabBarInactiveTintColor: colors.mutedForeground,
+        tabBarInactiveTintColor: isDark ? '#C4C7C5' : '#444746',
         tabBarStyle: {
           backgroundColor: isDark ? '#1E1F20' : '#F3F6FC',
-          borderTopColor: colors.border,
+          borderTopColor: isDark ? '#2A2B2E' : '#E1E3E1',
           borderTopWidth: 1,
-          paddingBottom: 8,
-          paddingTop: 6,
-          height: 68,
+          paddingBottom: 10,
+          paddingTop: 8,
+          height: 74,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: '600',
-          marginTop: 2,
+          marginTop: 4,
         },
         tabBarIcon: ({ focused }) => {
           let iconName: keyof typeof Ionicons.glyphMap = 'home';
           if (route.name === 'Dashboard') {
             iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Files') {
-            iconName = focused ? 'folder' : 'folder-outline';
           } else if (route.name === 'Photos') {
             iconName = focused ? 'images' : 'images-outline';
           } else if (route.name === 'Billing') {
-            iconName = focused ? 'wallet' : 'wallet-outline';
-          } else if (route.name === 'Profile') {
-            iconName = focused ? 'person' : 'person-outline';
+            iconName = focused ? 'cloud' : 'cloud-outline';
+          } else if (route.name === 'Files') {
+            iconName = focused ? 'folder' : 'folder-outline';
           }
           return (
             <View
               style={{
                 backgroundColor: focused ? colors.accent : 'transparent',
-                paddingHorizontal: 14,
-                paddingVertical: 3,
+                paddingHorizontal: 18,
+                paddingVertical: 4,
                 borderRadius: 16,
               }}
             >
               <Ionicons
                 name={iconName}
-                size={20}
-                color={focused ? colors.accentForeground : colors.mutedForeground}
+                size={21}
+                color={focused ? colors.accentForeground : (isDark ? '#C4C7C5' : '#444746')}
               />
             </View>
           );
@@ -110,10 +108,9 @@ function MainTabs() {
       })}
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Home' }} />
-      <Tab.Screen name="Files" component={FilesScreen} options={{ title: 'Files' }} />
       <Tab.Screen name="Photos" component={PhotosScreen} options={{ title: 'Photos' }} />
-      <Tab.Screen name="Billing" component={BillingScreen} options={{ title: 'Billing' }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
+      <Tab.Screen name="Billing" component={BillingScreen} options={{ title: 'Storage' }} />
+      <Tab.Screen name="Files" component={FilesScreen} options={{ title: 'Files' }} />
     </Tab.Navigator>
   );
 }
@@ -147,6 +144,17 @@ function MainNavigator() {
       }}
     >
       <RootStack.Screen name="MainTabs" component={MainTabs} />
+      <RootStack.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{
+          headerShown: true,
+          headerTitle: 'Account & Settings',
+          headerStyle: { backgroundColor: colors.card },
+          headerTintColor: colors.foreground,
+          headerBackTitle: 'Back',
+        }}
+      />
       <RootStack.Screen
         name="Developer"
         component={DeveloperScreen}

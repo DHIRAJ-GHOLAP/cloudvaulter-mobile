@@ -35,7 +35,7 @@ const GRID_PADDING = 16;
 const NUM_COLUMNS = 3;
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const TILE_SIZE = Math.floor((SCREEN_WIDTH - GRID_PADDING * 2 - GRID_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS);
-const NETFLIX_RED = '#E50914';
+const DRIVE_ACCENT = '#0B57D0';
 
 function isVideoItem(item: any): boolean {
   const ctype = (item?.content_type || '').toLowerCase();
@@ -297,7 +297,7 @@ export default function PhotosScreen() {
           styles.tile,
           {
             backgroundColor: '#181818',
-            borderColor: isSelected ? NETFLIX_RED : colors.border,
+            borderColor: isSelected ? DRIVE_ACCENT : colors.border,
             borderWidth: isSelected ? 2 : 1,
           },
         ]}
@@ -318,7 +318,7 @@ export default function PhotosScreen() {
           <Image source={{ uri: item.thumbnail_url }} style={styles.tileImage} resizeMode="cover" />
         ) : (
           <View style={styles.posterFallback}>
-            <Ionicons name={video ? 'play-circle' : 'image'} size={24} color={NETFLIX_RED} />
+            <Ionicons name={video ? 'play-circle' : 'image'} size={24} color={DRIVE_ACCENT} />
             <Text style={styles.posterExt}>{getFileExtension(item)}</Text>
             <Text style={styles.posterName} numberOfLines={1}>
               {item.name || item.filename || 'Media'}
@@ -341,8 +341,8 @@ export default function PhotosScreen() {
             style={[
               styles.checkCircle,
               {
-                backgroundColor: isSelected ? NETFLIX_RED : 'rgba(17,15,13,0.65)',
-                borderColor: isSelected ? NETFLIX_RED : '#FFFFFF',
+                backgroundColor: isSelected ? DRIVE_ACCENT : 'rgba(17,15,13,0.65)',
+                borderColor: isSelected ? DRIVE_ACCENT : '#FFFFFF',
               },
             ]}
           >
@@ -362,16 +362,15 @@ export default function PhotosScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
-      {/* Netflix-Inspired Header */}
+      {/* Google Drive Photos Header */}
       <View style={styles.header}>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={[styles.brandWord, { color: NETFLIX_RED }]}>CLOUDVAULT</Text>
-            <Text style={[styles.brandSub, { color: colors.foreground }]}>GALLERY</Text>
+            <Text style={[styles.brandWord, { color: colors.foreground }]}>Photos</Text>
           </View>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
             {media.length === 0
-              ? 'Netflix-style encrypted photos & video vault'
+              ? 'Photos & videos stored in Drive'
               : `${counts.photo} photos · ${counts.video} videos · ${formatBytes(
                   media.reduce((acc, m) => acc + (Number(m.size) || 0), 0)
                 )}`}
@@ -388,7 +387,7 @@ export default function PhotosScreen() {
                 <Ionicons name="close" size={18} color={colors.foreground} />
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.uploadButton, { backgroundColor: NETFLIX_RED }]}
+                style={[styles.uploadButton, { backgroundColor: DRIVE_ACCENT }]}
                 onPress={handleBatchDelete}
               >
                 <Ionicons name="trash-outline" size={16} color="#FFFFFF" />
@@ -402,11 +401,11 @@ export default function PhotosScreen() {
                   style={[styles.iconButton, { borderColor: colors.border, backgroundColor: colors.card }]}
                   onPress={() => setNewAlbumModal(true)}
                 >
-                  <Ionicons name="folder-open-outline" size={18} color={NETFLIX_RED} />
+                  <Ionicons name="folder-open-outline" size={18} color={DRIVE_ACCENT} />
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[styles.uploadButton, { backgroundColor: NETFLIX_RED }]}
+                style={[styles.uploadButton, { backgroundColor: DRIVE_ACCENT }]}
                 onPress={handleUploadMedia}
                 disabled={uploading}
                 activeOpacity={0.85}
@@ -452,7 +451,7 @@ export default function PhotosScreen() {
                 style={[
                   styles.pill,
                   active
-                    ? { backgroundColor: NETFLIX_RED, borderColor: NETFLIX_RED }
+                    ? { backgroundColor: DRIVE_ACCENT, borderColor: DRIVE_ACCENT }
                     : { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
                 onPress={() => setFilter(tab.key)}
@@ -478,19 +477,19 @@ export default function PhotosScreen() {
       {/* Content */}
       {loading && media.length === 0 ? (
         <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={NETFLIX_RED} />
+          <ActivityIndicator size="large" color={DRIVE_ACCENT} />
         </View>
       ) : filter === 'albums' && albums.length === 0 && filteredMedia.length === 0 && albumPath.length === 1 ? (
         <View style={styles.emptyBox}>
           <View style={[styles.emptyIconWrap, { backgroundColor: 'rgba(229,9,20,0.12)' }]}>
-            <Ionicons name="albums-outline" size={34} color={NETFLIX_RED} />
+            <Ionicons name="albums-outline" size={34} color={DRIVE_ACCENT} />
           </View>
           <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No albums yet</Text>
           <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
             Create an album to organize and share media collections via gallery.cloudvaulter.space.
           </Text>
           <TouchableOpacity
-            style={[styles.emptyAction, { backgroundColor: NETFLIX_RED }]}
+            style={[styles.emptyAction, { backgroundColor: DRIVE_ACCENT }]}
             onPress={() => setNewAlbumModal(true)}
           >
             <Ionicons name="add" size={18} color="#FFFFFF" />
@@ -500,7 +499,7 @@ export default function PhotosScreen() {
       ) : filter !== 'albums' && filteredMedia.length === 0 ? (
         <View style={styles.emptyBox}>
           <View style={[styles.emptyIconWrap, { backgroundColor: 'rgba(229,9,20,0.12)' }]}>
-            <Ionicons name="film-outline" size={34} color={NETFLIX_RED} />
+            <Ionicons name="film-outline" size={34} color={DRIVE_ACCENT} />
           </View>
           <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
             {search ? 'No matching media' : 'No photos or videos yet'}
@@ -512,7 +511,7 @@ export default function PhotosScreen() {
           </Text>
           {!search && (
             <TouchableOpacity
-              style={[styles.emptyAction, { backgroundColor: NETFLIX_RED }]}
+              style={[styles.emptyAction, { backgroundColor: DRIVE_ACCENT }]}
               onPress={handleUploadMedia}
               disabled={uploading}
             >
@@ -538,7 +537,7 @@ export default function PhotosScreen() {
                     style={[styles.albumRow, { backgroundColor: colors.card, borderColor: colors.border }]}
                     onPress={() => setAlbumPath((prev) => prev.slice(0, prev.length - 1))}
                   >
-                    <Ionicons name="return-up-back" size={18} color={NETFLIX_RED} />
+                    <Ionicons name="return-up-back" size={18} color={DRIVE_ACCENT} />
                     <Text style={[styles.albumTitle, { color: colors.foreground, marginLeft: 10 }]}>
                       Back to {albumPath[albumPath.length - 2]?.name || 'Albums'}
                     </Text>
@@ -551,13 +550,13 @@ export default function PhotosScreen() {
                       key={album.id}
                       style={[
                         styles.albumRow,
-                        { backgroundColor: colors.card, borderColor: album.is_shared ? NETFLIX_RED : colors.border },
+                        { backgroundColor: colors.card, borderColor: album.is_shared ? DRIVE_ACCENT : colors.border },
                       ]}
                       onPress={() => setAlbumPath((prev) => [...prev, { id: album.id, name: album.name }])}
                     >
                       <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                         <View style={[styles.albumIcon, { backgroundColor: 'rgba(229,9,20,0.14)' }]}>
-                          <Ionicons name="folder" size={18} color={NETFLIX_RED} />
+                          <Ionicons name="folder" size={18} color={DRIVE_ACCENT} />
                         </View>
                         <View style={{ marginLeft: 10, flex: 1 }}>
                           <Text style={[styles.albumTitle, { color: colors.foreground }]} numberOfLines={1}>
@@ -575,7 +574,7 @@ export default function PhotosScreen() {
                         <Ionicons
                           name={album.is_shared ? 'link' : 'share-social-outline'}
                           size={18}
-                          color={album.is_shared ? NETFLIX_RED : colors.mutedForeground}
+                          color={album.is_shared ? DRIVE_ACCENT : colors.mutedForeground}
                         />
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -622,7 +621,7 @@ export default function PhotosScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor={NETFLIX_RED}
+              tintColor={DRIVE_ACCENT}
             />
           }
         />
@@ -649,7 +648,7 @@ export default function PhotosScreen() {
                 <Text style={{ color: colors.foreground, fontWeight: '600' }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: NETFLIX_RED }]}
+                style={[styles.modalBtn, { backgroundColor: DRIVE_ACCENT }]}
                 onPress={handleCreateAlbum}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Create</Text>
@@ -753,7 +752,7 @@ const styles = StyleSheet.create({
   },
   heroTagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   heroBadgeC: {
-    backgroundColor: NETFLIX_RED,
+    backgroundColor: DRIVE_ACCENT,
     color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '900',
@@ -796,7 +795,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 5,
     left: 5,
-    backgroundColor: NETFLIX_RED,
+    backgroundColor: DRIVE_ACCENT,
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderRadius: 2,

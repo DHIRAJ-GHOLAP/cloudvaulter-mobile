@@ -7,16 +7,20 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  Pressable,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Clipboard from 'expo-clipboard';
+import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi, walletApi, filesApi, authApi } from '../../lib/api';
-import Toast from 'react-native-toast-message';
 import { formatBytes, formatCurrency, formatDate, getFileIcon, getFileColor } from '../../lib/utils';
-import { Colors } from '../../constants/colors';
+import { DriveSearchHeader } from '../../components/DriveChrome';
 
 export default function DashboardScreen({ navigation }: any) {
   const { colors, isDark } = useTheme();
@@ -24,6 +28,10 @@ export default function DashboardScreen({ navigation }: any) {
 
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'suggested' | 'activity'>('suggested');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [searchQuery, setSearchQuery] = useState('');
+
   const [stats, setStats] = useState({
     totalFiles: 0,
     storageUsedBytes: 0,
@@ -31,6 +39,10 @@ export default function DashboardScreen({ navigation }: any) {
     apiCalls: 0,
   });
   const [recentFiles, setRecentFiles] = useState<any[]>([]);
+  const [folders, setFolders] = useState<any[]>([]);
+
+  const [menuFile, setMenuFile] = useState<any | null>(null);
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
 
   const loadData = async () => {
     try {
@@ -44,20 +56,18 @@ export default function DashboardScreen({ navigation }: any) {
       const walletData = walletRes.status === 'fulfilled' ? walletRes.value : null;
       const filesData = filesRes.status === 'fulfilled' ? filesRes.value : null;
 
-      const totalFiles = dashData?.total_files ?? dashData?.fileCount ?? filesData?.files?.length ?? 0;
-      const storageBytes = dashData?.storage_used ?? dashData?.totalStorage ?? 0;
-      const balance = walletData?.balance ?? user?.walletBalance ?? 0;
-      const apiCalls = dashData?.api_calls ?? dashData?.apiCalls ?? 0;
-
       setStats({
-        totalFiles,
-        storageUsedBytes: storageBytes,
-        walletBalance: balance,
-        apiCalls,
+        totalFiles: dashData?.total_files ?? dashData?.fileCount ?? filesData?.files?.length ?? 0,
+        storageUsedBytes: dashData?.storage_used ?? dashData?.totalStorage ?? 0,
+        walletBalance: walletData?.balance ?? user?.walletBalance ?? 0,
+        apiCalls: dashData?.api_calls ?? dashData?.apiCalls ?? 0,
       });
 
       if (filesData?.files) {
-        setRecentFiles(filesData.files.slice(0, 5));
+        setRecentFiles(filesData.files.slice(0, 25));
+      }
+      if (filesData?.folders) {
+        setFolders(filesData.folders.slice(0, 10));
       }
     } catch (error) {
       console.warn('Dashboard data fetch error', error);
@@ -82,236 +92,450 @@ export default function DashboardScreen({ navigation }: any) {
     setRefreshing(false);
   }, []);
 
-  const todayStr = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric',
-  });
+  const handleCopyFileLink = async (file: any) => {
+    setMenuFile(null);
+    try {
+      const res = await filesApi.getSignedUrl(file.key || file.id || file._id, 'download');
+      if (res?.url) {
+        await Clipboard.setStringAsync(res.url);
+        Toast.show({ type: 'success', text1: 'Link copied' });
+      }
+    } catch (err: any) {
+      Alert.alert('Share Failed', err?.response?.data?.detail || err?.message || 'Could not generate link.');
+    }
+  };
+
+  const handleDeleteFile = (file: any) => {
+    setMenuFile(null);
+    const id = file.id || file._id;
+    Alert.alert('Move to trash?', `Delete "${file.filename || file.name}" permanently?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await filesApi.delete(id);
+            await loadData();
+            Toast.show({ type: 'success', text1: 'File deleted' });
+          } catch (err: any) {
+            Alert.alert('Delete Failed', err?.message || 'Could not delete file.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const visibleFolders = folders.filter((f) => (f.name || '').toLowerCase().includes(q));
+  const visibleFiles = recentFiles.filter((f) => (f.filename || f.name || '').toLowerCase().includes(q));
+
+  const mutedText = isDark ? '#9AA0A6' : '#5F6368';
+  const dividerColor = isDark ? '#2A2B2E' : '#E1E3E1';
+  const folderFill = isDark ? '#9AA0A6' : '#5F6368';
+  const gridCardBg = isDark ? '#1E1F20' : '#F0F4F9';
+  const fabBg = isDark ? '#004A77' : '#C2E7FF';
+  const fabFg = isDark ? '#C2E7FF' : '#001D35';
+  const activeTabBlue = isDark ? '#A8C7FA' : '#0B57D0';
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
+      {/* Google Drive Android Search Bar */}
+      <DriveSearchHeader
+        navigation={navigation}
+        activeRoute="Dashboard"
+        searchQuery={searchQuery}
+        onChangeSearch={setSearchQuery}
+      />
+
+      {/* Google Drive Android Suggested | Activity Tabs */}
+      <View style={[styles.tabsRow, { borderBottomColor: dividerColor }]}>
+        <TouchableOpacity
+          style={styles.tabBtn}
+          onPress={() => setActiveTab('suggested')}
+          activeOpacity={0.75}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              { color: activeTab === 'suggested' ? activeTabBlue : mutedText },
+            ]}
+          >
+            Suggested
+          </Text>
+          {activeTab === 'suggested' ? (
+            <View style={[styles.tabIndicator, { backgroundColor: activeTabBlue }]} />
+          ) : null}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.tabBtn}
+          onPress={() => setActiveTab('activity')}
+          activeOpacity={0.75}
+        >
+          <Text
+            style={[
+              styles.tabLabel,
+              { color: activeTab === 'activity' ? activeTabBlue : mutedText },
+            ]}
+          >
+            Activity
+          </Text>
+          {activeTab === 'activity' ? (
+            <View style={[styles.tabIndicator, { backgroundColor: activeTabBlue }]} />
+          ) : null}
+        </TouchableOpacity>
+      </View>
+
+      {/* Email Verification Warning Strip if needed */}
+      {user && user.email_verified === false ? (
+        <TouchableOpacity
+          style={[styles.verifyStrip, { backgroundColor: isDark ? '#3B2E14' : '#FEF7E0', borderBottomColor: dividerColor }]}
+          onPress={async () => {
+            try {
+              if (user?.email) {
+                await authApi.resendVerification(user.email);
+                Toast.show({ type: 'success', text1: 'Verification Email Sent', text2: user.email });
+              }
+            } catch {}
+          }}
+        >
+          <Ionicons name="information-circle-outline" size={18} color={isDark ? '#FDD663' : '#B06000'} style={{ marginRight: 8 }} />
+          <Text style={{ fontSize: 13, color: isDark ? '#FDD663' : '#B06000', flex: 1 }}>
+            Email unverified · Tap to resend verification link
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 96 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={Colors.primary}
-            colors={[Colors.primary]}
+            tintColor={activeTabBlue}
+            colors={[activeTabBlue]}
           />
         }
       >
-        {/* Top Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={[styles.greeting, { color: colors.foreground }]}>
-              Hello, {user?.name || 'User'}!
-            </Text>
-            <Text style={[styles.dateText, { color: colors.mutedForeground }]}>{todayStr}</Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.profileAvatar, { backgroundColor: colors.accent }]}
-            onPress={() => navigation.navigate('Profile')}
-          >
-            <Text style={[styles.avatarText, { color: colors.accentForeground }]}>
-              {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Email Verification Warning Banner */}
-        {user && user.email_verified === false ? (
-          <TouchableOpacity
-            style={styles.warningBanner}
-            onPress={async () => {
-              try {
-                if (user?.email) {
-                  await authApi.resendVerification(user.email);
-                  Toast.show({ type: 'success', text1: 'Verification Email Sent', text2: user.email });
-                }
-              } catch {}
-            }}
-          >
-            <Ionicons name="warning-outline" size={20} color="#D97706" style={{ marginRight: 10 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.warningTitle}>Email Unverified · Tap to Resend</Text>
-              <Text style={styles.warningBody}>Verify your email to unlock uploads and billing.</Text>
-            </View>
-          </TouchableOpacity>
-        ) : null}
-
-        {/* Wallet Balance Hero Card */}
-        <TouchableOpacity
-          style={styles.walletHeroCard}
-          onPress={() => navigation.navigate('Billing')}
-          activeOpacity={0.9}
-        >
-          <View style={styles.walletHeroHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <View style={styles.walletIconCircle}>
-                <Ionicons name="wallet" size={22} color="#FFFFFF" />
-              </View>
-              <Text style={styles.walletHeroTitle}>Available Balance</Text>
-            </View>
-            <View style={styles.topUpPill}>
-              <Text style={styles.topUpPillText}>+ Top Up</Text>
-            </View>
-          </View>
-          <Text style={styles.walletHeroAmount}>
-            {formatCurrency(stats.walletBalance)}
+        {/* Subheader bar: sort + list/grid switcher */}
+        <View style={styles.subHeader}>
+          <Text style={[styles.sortLabel, { color: mutedText }]}>
+            {activeTab === 'suggested' ? 'Last modified ↓' : 'Recent activity'}
           </Text>
-          <Text style={styles.walletHeroSub}>Shape it your way — pay only for what you use</Text>
-        </TouchableOpacity>
-
-        {/* Stat Cards Grid */}
-        <View style={styles.statsGrid}>
-          {/* Storage Used */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(11, 87, 208, 0.12)' }]}>
-              <Ionicons name="cloud-done-outline" size={22} color={Colors.primary} />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>
-              {formatBytes(stats.storageUsedBytes)}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Storage Used</Text>
-          </View>
-
-          {/* Total Files */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(14, 165, 233, 0.12)' }]}>
-              <Ionicons name="folder-open-outline" size={22} color="#0EA5E9" />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>
-              {stats.totalFiles}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Total Files</Text>
-          </View>
-
-          {/* API Calls */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(124, 58, 237, 0.12)' }]}>
-              <Ionicons name="code-slash-outline" size={22} color="#7C3AED" />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>
-              {stats.apiCalls.toLocaleString()}
-            </Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>API Requests</Text>
-          </View>
-
-          {/* Dual-Cloud Sync */}
-          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[styles.statIconWrapper, { backgroundColor: 'rgba(22, 163, 74, 0.12)' }]}>
-              <Ionicons name="shield-checkmark-outline" size={22} color="#16A34A" />
-            </View>
-            <Text style={[styles.statValue, { color: colors.foreground }]}>R2 + B2</Text>
-            <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Dual-Cloud Sync</Text>
-          </View>
+          {activeTab === 'suggested' ? (
+            <TouchableOpacity
+              onPress={() => setViewMode(viewMode === 'list' ? 'grid' : 'list')}
+              style={styles.viewToggleBtn}
+            >
+              <Ionicons
+                name={viewMode === 'list' ? 'grid-outline' : 'list-outline'}
+                size={20}
+                color={mutedText}
+              />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
-        {/* CloudVault Gallery Cinema Banner */}
-        <TouchableOpacity
-          style={[styles.galleryBanner, { borderColor: '#E50914' }]}
-          onPress={() => navigation.navigate('Photos')}
-          activeOpacity={0.88}
-        >
-          <View style={styles.galleryIconWrap}>
-            <Ionicons name="film" size={24} color="#E50914" />
+        {loading && !refreshing ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator size="large" color={activeTabBlue} />
           </View>
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={[styles.galleryTitle, { color: colors.foreground }]}>CloudVault Gallery</Text>
-            <Text style={[styles.gallerySub, { color: colors.mutedForeground }]}>
-              Photos, videos, albums & instant previews
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#E50914" />
-        </TouchableOpacity>
+        ) : activeTab === 'suggested' ? (
+          visibleFolders.length === 0 && visibleFiles.length === 0 ? (
+            <View style={styles.centerState}>
+              <Ionicons name="folder-open-outline" size={56} color={mutedText} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                {q ? 'No matching files in Drive' : 'Your Drive is empty'}
+              </Text>
+              <Text style={[styles.emptySub, { color: mutedText }]}>
+                {q ? 'Try a different search term' : 'Tap + to upload files or create a folder'}
+              </Text>
+            </View>
+          ) : viewMode === 'list' ? (
+            <View>
+              {/* Folders in flat Drive list */}
+              {visibleFolders.map((folder) => (
+                <TouchableOpacity
+                  key={`f_${folder.id || folder._id}`}
+                  style={styles.driveRow}
+                  onPress={() => navigation.navigate('Files')}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="folder" size={24} color={folderFill} style={styles.rowLeadingIcon} />
+                  <View style={styles.rowBody}>
+                    <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>
+                      {folder.name}
+                    </Text>
+                    <Text style={[styles.rowSub, { color: mutedText }]} numberOfLines={1}>
+                      Folder · {formatDate(folder.createdAt || folder.created_at)}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.moreBtn}
+                    onPress={() => navigation.navigate('Files')}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={18} color={mutedText} />
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              ))}
 
-        {/* Quick Actions Row */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Quick Actions</Text>
-        </View>
-        <View style={styles.quickActionsRow}>
-          <TouchableOpacity
-            style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Photos')}
-          >
-            <Ionicons name="images" size={24} color="#E50914" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Photos</Text>
-          </TouchableOpacity>
+              {/* Suggested Files in flat Drive list */}
+              {visibleFiles.map((file) => {
+                const type = file.contentType || file.content_type || '';
+                const name = file.filename || file.name || 'Untitled';
+                return (
+                  <TouchableOpacity
+                    key={file.id || file._id}
+                    style={styles.driveRow}
+                    onPress={() => navigation.navigate('FilePreview', { file })}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name={getFileIcon(type) as any}
+                      size={24}
+                      color={getFileColor(type)}
+                      style={styles.rowLeadingIcon}
+                    />
+                    <View style={styles.rowBody}>
+                      <Text style={[styles.rowTitle, { color: colors.foreground }]} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      <Text style={[styles.rowSub, { color: mutedText }]} numberOfLines={1}>
+                        Modified {formatDate(file.updatedAt || file.uploadedAt || file.createdAt)} · {formatBytes(file.size)}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.moreBtn}
+                      onPress={() => setMenuFile(file)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="ellipsis-vertical" size={18} color={mutedText} />
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={styles.gridWrap}>
+              {visibleFolders.map((folder) => (
+                <TouchableOpacity
+                  key={`gf_${folder.id || folder._id}`}
+                  style={[styles.folderChipCard, { backgroundColor: gridCardBg }]}
+                  onPress={() => navigation.navigate('Files')}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="folder" size={20} color={folderFill} style={{ marginRight: 10 }} />
+                  <Text style={[styles.gridTitle, { color: colors.foreground, flex: 1 }]} numberOfLines={1}>
+                    {folder.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
 
-          <TouchableOpacity
-            style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Billing')}
-          >
-            <Ionicons name="wallet" size={24} color="#16A34A" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Billing</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Files', { openUpload: true })}
-          >
-            <Ionicons name="cloud-upload" size={24} color={Colors.primary} />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Upload</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.quickActionBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('Developer')}
-          >
-            <Ionicons name="code-slash" size={24} color="#7C3AED" />
-            <Text style={[styles.quickActionText, { color: colors.foreground }]}>Dev API</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Recent Files */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Recent Files</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Files')}>
-            <Text style={styles.seeAllText}>See all</Text>
-          </TouchableOpacity>
-        </View>
-
-        {loading ? (
-          <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
-        ) : recentFiles.length === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name="folder-open-outline" size={40} color={colors.mutedForeground} style={{ marginBottom: 8 }} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No files yet</Text>
-            <Text style={[styles.emptySub, { color: colors.mutedForeground }]}>
-              Tap the upload button above to add your first file
-            </Text>
-          </View>
+              <View style={styles.gridRowContainer}>
+                {visibleFiles.map((file) => {
+                  const type = file.contentType || file.content_type || '';
+                  const name = file.filename || file.name || 'Untitled';
+                  return (
+                    <TouchableOpacity
+                      key={`g_${file.id || file._id}`}
+                      style={[styles.fileGridCard, { backgroundColor: gridCardBg }]}
+                      onPress={() => navigation.navigate('FilePreview', { file })}
+                      activeOpacity={0.78}
+                    >
+                      <View style={styles.gridCardHeader}>
+                        <Ionicons name={getFileIcon(type) as any} size={17} color={getFileColor(type)} />
+                        <Text style={[styles.gridTitle, { color: colors.foreground }]} numberOfLines={1}>
+                          {name}
+                        </Text>
+                        <TouchableOpacity onPress={() => setMenuFile(file)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                          <Ionicons name="ellipsis-vertical" size={16} color={mutedText} />
+                        </TouchableOpacity>
+                      </View>
+                      <View style={[styles.gridPreviewBox, { backgroundColor: isDark ? '#131314' : '#FFFFFF' }]}>
+                        <Ionicons name={getFileIcon(type) as any} size={36} color={getFileColor(type)} />
+                      </View>
+                      <Text style={[styles.gridMeta, { color: mutedText }]} numberOfLines={1}>
+                        {formatBytes(file.size)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )
         ) : (
-          recentFiles.map((file) => {
-            const iconName = getFileIcon(file.content_type || file.type || '');
-            const iconColor = getFileColor(file.content_type || file.type || '');
-            return (
-              <TouchableOpacity
-                key={file.id || file._id}
-                style={[styles.fileRow, { backgroundColor: colors.card, borderColor: colors.border }]}
-                onPress={() => navigation.navigate('FilePreview', { file })}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.fileIconWrapper, { backgroundColor: `${iconColor}18` }]}>
-                  <Ionicons name={iconName as any} size={22} color={iconColor} />
-                </View>
-                <View style={{ flex: 1, marginRight: 12 }}>
-                  <Text style={[styles.fileName, { color: colors.foreground }]} numberOfLines={1}>
-                    {file.filename || file.name || 'Untitled'}
+          /* Activity Tab */
+          <View style={styles.activityList}>
+            <TouchableOpacity
+              style={[styles.activityCard, { backgroundColor: gridCardBg }]}
+              onPress={() => navigation.navigate('Billing')}
+              activeOpacity={0.8}
+            >
+              <View style={styles.activityTop}>
+                <Ionicons name="cloud-done-outline" size={20} color={activeTabBlue} style={{ marginRight: 10 }} />
+                <Text style={[styles.activityCardTitle, { color: colors.foreground }]}>Storage & Wallet Summary</Text>
+              </View>
+              <Text style={[styles.activityCardSub, { color: mutedText }]}>
+                {formatBytes(stats.storageUsedBytes)} stored across {stats.totalFiles} files · Balance {formatCurrency(stats.walletBalance)}
+              </Text>
+              <Text style={[styles.activityLink, { color: activeTabBlue }]}>Manage storage</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.activityCard, { backgroundColor: gridCardBg }]}
+              onPress={() => navigation.navigate('Developer')}
+              activeOpacity={0.8}
+            >
+              <View style={styles.activityTop}>
+                <Ionicons name="code-slash-outline" size={20} color={activeTabBlue} style={{ marginRight: 10 }} />
+                <Text style={[styles.activityCardTitle, { color: colors.foreground }]}>Developer API Requests</Text>
+              </View>
+              <Text style={[styles.activityCardSub, { color: mutedText }]}>
+                {stats.apiCalls.toLocaleString()} total API calls recorded on this account
+              </Text>
+            </TouchableOpacity>
+
+            {visibleFiles.slice(0, 10).map((file) => {
+              const type = file.contentType || file.content_type || '';
+              const name = file.filename || file.name || 'Untitled';
+              return (
+                <TouchableOpacity
+                  key={`act_${file.id || file._id}`}
+                  style={[styles.activityCard, { backgroundColor: gridCardBg }]}
+                  onPress={() => navigation.navigate('FilePreview', { file })}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.activityTop}>
+                    <Ionicons name={getFileIcon(type) as any} size={20} color={getFileColor(type)} style={{ marginRight: 10 }} />
+                    <Text style={[styles.activityCardTitle, { color: colors.foreground }]} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  </View>
+                  <Text style={[styles.activityCardSub, { color: mutedText }]}>
+                    You uploaded · {formatDate(file.uploadedAt || file.createdAt)} · {formatBytes(file.size)}
                   </Text>
-                  <Text style={[styles.fileMeta, { color: colors.mutedForeground }]}>
-                    {formatBytes(file.size || 0)} • {formatDate(file.created_at || file.updated_at)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            );
-          })
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         )}
       </ScrollView>
+
+      {/* Google Drive M3 Rounded-Square FAB */}
+      <TouchableOpacity
+        style={[styles.fab, { backgroundColor: fabBg }]}
+        onPress={() => setCreateSheetOpen(true)}
+        activeOpacity={0.88}
+      >
+        <Ionicons name="add" size={28} color={fabFg} />
+      </TouchableOpacity>
+
+      {/* File Overflow Action Bottom Sheet */}
+      <Modal
+        visible={!!menuFile}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuFile(null)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setMenuFile(null)}>
+          <Pressable style={[styles.bottomSheet, { backgroundColor: isDark ? '#1E1F20' : '#FFFFFF' }]}>
+            {menuFile ? (
+              <>
+                <View style={[styles.sheetHeader, { borderBottomColor: dividerColor }]}>
+                  <Ionicons
+                    name={getFileIcon(menuFile.contentType || menuFile.content_type || '') as any}
+                    size={22}
+                    color={getFileColor(menuFile.contentType || menuFile.content_type || '')}
+                    style={{ marginRight: 12 }}
+                  />
+                  <Text style={[styles.sheetTitle, { color: colors.foreground }]} numberOfLines={1}>
+                    {menuFile.filename || menuFile.name}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.sheetAction}
+                  onPress={() => {
+                    const target = menuFile;
+                    setMenuFile(null);
+                    navigation.navigate('FilePreview', { file: target });
+                  }}
+                >
+                  <Ionicons name="eye-outline" size={21} color={mutedText} style={styles.sheetActionIcon} />
+                  <Text style={[styles.sheetActionText, { color: colors.foreground }]}>Open preview</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.sheetAction} onPress={() => handleCopyFileLink(menuFile)}>
+                  <Ionicons name="link-outline" size={21} color={mutedText} style={styles.sheetActionIcon} />
+                  <Text style={[styles.sheetActionText, { color: colors.foreground }]}>Copy link</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.sheetAction} onPress={() => handleDeleteFile(menuFile)}>
+                  <Ionicons name="trash-outline" size={21} color="#DC2626" style={styles.sheetActionIcon} />
+                  <Text style={[styles.sheetActionText, { color: '#DC2626' }]}>Delete permanently</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Google Drive "+ Create new" Bottom Sheet */}
+      <Modal
+        visible={createSheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCreateSheetOpen(false)}
+      >
+        <Pressable style={styles.sheetBackdrop} onPress={() => setCreateSheetOpen(false)}>
+          <Pressable style={[styles.bottomSheet, { backgroundColor: isDark ? '#1E1F20' : '#FFFFFF' }]}>
+            <Text style={[styles.createTitle, { color: colors.foreground }]}>Create new</Text>
+            <View style={styles.createGrid}>
+              <TouchableOpacity
+                style={styles.createGridItem}
+                onPress={() => {
+                  setCreateSheetOpen(false);
+                  navigation.navigate('Files', { openNewFolder: true });
+                }}
+              >
+                <View style={[styles.createCircle, { backgroundColor: gridCardBg }]}>
+                  <Ionicons name="folder-outline" size={24} color={mutedText} />
+                </View>
+                <Text style={[styles.createItemLabel, { color: colors.foreground }]}>Folder</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.createGridItem}
+                onPress={() => {
+                  setCreateSheetOpen(false);
+                  navigation.navigate('Files', { openUpload: true });
+                }}
+              >
+                <View style={[styles.createCircle, { backgroundColor: gridCardBg }]}>
+                  <Ionicons name="cloud-upload-outline" size={24} color={mutedText} />
+                </View>
+                <Text style={[styles.createItemLabel, { color: colors.foreground }]}>Upload</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.createGridItem}
+                onPress={() => {
+                  setCreateSheetOpen(false);
+                  navigation.navigate('Files', { openPhotos: true });
+                }}
+              >
+                <View style={[styles.createCircle, { backgroundColor: gridCardBg }]}>
+                  <Ionicons name="images-outline" size={24} color={mutedText} />
+                </View>
+                <Text style={[styles.createItemLabel, { color: colors.foreground }]}>Media</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -320,242 +544,237 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollView: {
+  tabsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginTop: 4,
+  },
+  tabBtn: {
     flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  greeting: {
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  dateText: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  profileAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
     justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    color: Colors.primary,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  warningBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(217, 119, 6, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(217, 119, 6, 0.3)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
     paddingVertical: 12,
-    marginBottom: 18,
+    position: 'relative',
   },
-  warningTitle: {
-    color: '#D97706',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  warningBody: {
-    color: '#D97706',
-    fontSize: 12,
-    marginTop: 1,
-  },
-  walletHeroCard: {
-    backgroundColor: Colors.primary,
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  walletHeroHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  walletIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  walletHeroTitle: {
-    color: 'rgba(255, 255, 255, 0.9)',
+  tabLabel: {
     fontSize: 14,
     fontWeight: '600',
   },
-  topUpPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
+  tabIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    width: 48,
+    height: 3,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
   },
-  topUpPillText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  walletHeroAmount: {
-    color: '#FFFFFF',
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 6,
-  },
-  walletHeroSub: {
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontSize: 12,
-  },
-  statsGrid: {
+  verifyStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 24,
-  },
-  statCard: {
-    width: '48%',
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 16,
-  },
-  statIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  statValue: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 2,
+  subHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
   },
-  statLabel: {
-    fontSize: 12,
+  sortLabel: {
+    fontSize: 13,
     fontWeight: '500',
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  viewToggleBtn: {
+    padding: 4,
+  },
+  centerState: {
     alignItems: 'center',
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  seeAllText: {
-    color: Colors.primary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  quickActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  quickActionBtn: {
-    width: '23%',
-    aspectRatio: 1,
-    borderRadius: 14,
-    borderWidth: 1,
     justifyContent: 'center',
-    alignItems: 'center',
-    padding: 8,
+    paddingTop: 72,
+    paddingHorizontal: 28,
   },
-  quickActionText: {
-    fontSize: 11,
-    fontWeight: '600',
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '500',
+    marginTop: 14,
+  },
+  emptySub: {
+    fontSize: 13,
     marginTop: 6,
     textAlign: 'center',
   },
-  emptyCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  emptySub: {
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  fileRow: {
+  driveRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    marginBottom: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
-  fileIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
+  rowLeadingIcon: {
+    marginRight: 16,
   },
-  fileName: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 2,
+  rowBody: {
+    flex: 1,
+    minWidth: 0,
   },
-  fileMeta: {
-    fontSize: 12,
-  },
-  galleryBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    backgroundColor: 'rgba(229, 9, 20, 0.08)',
-    marginBottom: 20,
-  },
-  galleryIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(229, 9, 20, 0.14)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  galleryTitle: {
+  rowTitle: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '400',
   },
-  gallerySub: {
+  rowSub: {
     fontSize: 12,
     marginTop: 2,
+  },
+  moreBtn: {
+    padding: 6,
+  },
+  gridWrap: {
+    paddingHorizontal: 14,
+  },
+  folderChipCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  gridRowContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  fileGridCard: {
+    width: '48.4%',
+    borderRadius: 12,
+    padding: 10,
+  },
+  gridCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 6,
+  },
+  gridTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  gridPreviewBox: {
+    height: 100,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  gridMeta: {
+    fontSize: 11,
+  },
+  activityList: {
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  activityCard: {
+    borderRadius: 14,
+    padding: 14,
+  },
+  activityTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  activityCardTitle: {
+    fontSize: 15,
+    fontWeight: '500',
+    flex: 1,
+  },
+  activityCardSub: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  activityLink: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  fab: {
+    position: 'absolute',
+    right: 18,
+    bottom: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+    justifyContent: 'flex-end',
+  },
+  bottomSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingBottom: 28,
+    paddingTop: 12,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sheetTitle: {
+    fontSize: 16,
+    fontWeight: '500',
+    flex: 1,
+  },
+  sheetAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  sheetActionIcon: {
+    marginRight: 16,
+  },
+  sheetActionText: {
+    fontSize: 15,
+  },
+  createTitle: {
+    fontSize: 16,
+    fontWeight: '500',
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  createGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  createGridItem: {
+    alignItems: 'center',
+    width: 88,
+  },
+  createCircle: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  createItemLabel: {
+    fontSize: 13,
+    fontWeight: '500',
   },
 });
