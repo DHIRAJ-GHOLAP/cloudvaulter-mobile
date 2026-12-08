@@ -3,7 +3,17 @@
     "name": "CloudVaulter",
     "slug": "cloudvaulter",
     "scheme": "cloudvaulter",
-    "version": "1.0.0",
+    "version": "1.0.5",
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://api.cloudvaulter.space/api/v1/mobile/updates",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -41,6 +51,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-updates",
       [
         "expo-image-picker",
         {

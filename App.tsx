@@ -6,8 +6,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Linking, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
@@ -180,6 +181,41 @@ function AppContent() {
     const sub = Linking.addEventListener('url', (event) => handleDeepLink(event.url));
     return () => sub.remove();
   }, [loginWithAccessToken]);
+
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let lastCheckedAt = 0;
+
+    const checkOtaUpdate = async () => {
+      const now = Date.now();
+      if (now - lastCheckedAt < 5 * 60 * 1000) return;
+      lastCheckedAt = now;
+      try {
+        const res = await Updates.checkForUpdateAsync();
+        if (res.isAvailable) {
+          const fetched = await Updates.fetchUpdateAsync();
+          if (fetched.isNew) {
+            Toast.show({
+              type: 'info',
+              text1: 'App Update Ready',
+              text2: 'Restart CloudVaulter anytime (or tap Check Updates in Profile) to apply.',
+              visibilityTime: 5000,
+            });
+          }
+        }
+      } catch {
+        // Silent fallback so startup is never blocked when offline
+      }
+    };
+
+    checkOtaUpdate();
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        checkOtaUpdate();
+      }
+    });
+    return () => appStateSub.remove();
+  }, []);
 
   if (isLoading) {
     return (

@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
+import * as Updates from 'expo-updates';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editName, setEditName] = useState(user?.name || '');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const openEditProfile = () => {
     setEditName(user?.name || '');
@@ -73,6 +75,42 @@ export default function ProfileScreen() {
       { text: 'System Default', onPress: () => setTheme('system') },
       { text: 'Cancel', style: 'cancel' },
     ]);
+  };
+
+  const handleCheckUpdates = async () => {
+    if (checkingUpdate) return;
+    if (__DEV__ || !Updates.isEnabled) {
+      Alert.alert(
+        'Over-the-Air Updates',
+        `OTA updates run in release builds.\nRuntime: v${Updates.runtimeVersion || '1.0.0'}`
+      );
+      return;
+    }
+    setCheckingUpdate(true);
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        const shortId = Updates.updateId ? Updates.updateId.slice(0, 8) : 'built-in';
+        Alert.alert(
+          'Up to Date',
+          `You are on the latest CloudVaulter UI.\nRuntime: v${Updates.runtimeVersion || '1.0.0'}\nBundle: ${Updates.isEmbeddedLaunch ? 'Built-in' : `OTA (${shortId})`}`
+        );
+        return;
+      }
+      await Updates.fetchUpdateAsync();
+      Alert.alert(
+        'Update Downloaded',
+        'A new CloudVaulter update is ready. Restart the app now to apply it immediately?',
+        [
+          { text: 'On Next Restart', style: 'cancel' },
+          { text: 'Restart Now', onPress: () => Updates.reloadAsync().catch(() => {}) },
+        ]
+      );
+    } catch (err: any) {
+      Alert.alert('Update Check Failed', err?.message || 'Could not reach the update server.');
+    } finally {
+      setCheckingUpdate(false);
+    }
   };
 
   const renderSectionHeader = (title: string) => (
@@ -151,6 +189,12 @@ export default function ProfileScreen() {
         <View style={styles.section}>
           {renderSectionHeader('APP SETTINGS')}
           {renderRow('color-palette-outline', 'Theme', handleToggleTheme, theme === 'system' ? 'System' : isDark ? 'Dark' : 'Light')}
+          {renderRow(
+            'cloud-download-outline',
+            'App Updates (OTA)',
+            handleCheckUpdates,
+            checkingUpdate ? 'Checking...' : Updates.isEmbeddedLaunch ? 'Built-in' : `OTA ${Updates.updateId?.slice(0, 6) || ''}`
+          )}
           {renderRow('notifications-outline', 'Notifications', () => Alert.alert('Notifications', 'Vault and billing notifications are active.'))}
         </View>
 
@@ -180,7 +224,7 @@ export default function ProfileScreen() {
         <Text style={[styles.sloganFooter, { color: colors.mutedForeground }]}>
           Shape it your way — feels like yours, no burden, no stress. Keep your files secure.
         </Text>
-        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.4</Text>
+        <Text style={[styles.version, { color: colors.mutedForeground }]}>CloudVaulter Mobile v1.0.5</Text>
       </ScrollView>
 
       <Modal visible={editModalVisible} transparent animationType="fade" onRequestClose={() => setEditModalVisible(false)}>
